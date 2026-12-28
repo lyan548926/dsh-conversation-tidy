@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "Conversation tidy",
+    "description": "Audit and regenerate conversation titles, inspect topic boundaries, and split one conversation into two independent conversations. Includes a sidebar page, a /tidy command, and a tidy_conversations agent tool.",
+    "detail": "docs/DETAIL.md"
+  },
+  "title": "Conversation tidy",
+  "commandLabel": "Conversation tidy",
+  "commandDescription": "Open the conversation title and topic organizer"
+}

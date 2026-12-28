@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "对话整理",
+    "description": "整理会话标题、识别话题切分点，并把一个对话按话题拆成两个独立对话。提供侧边栏页面、/tidy 命令和 tidy_conversations 智能体工具。",
+    "detail": "docs/DETAIL.md"
+  },
+  "title": "对话整理",
+  "commandLabel": "对话整理",
+  "commandDescription": "打开对话标题与话题整理页面"
+}

@@ -1,0 +1,59 @@
+{
+  "name": "dsh-conversation-tidy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DSH plugin: organize conversation titles and split one conversation with unrelated topics into two conversations.",
+  "license": "MIT",
+  "author": "lyan548926",
+  "homepage": "https://github.com/lyan548926/dsh-conversation-tidy#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lyan548926/dsh-conversation-tidy.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lyan548926/dsh-conversation-tidy/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "conversation",
+    "titles",
+    "chat"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-rc.5 <0.4.0"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

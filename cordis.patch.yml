@@ -1,0 +1,18 @@
+# Conversation tidy bundle:
+# - replace the first-prompt title provider with this plugin's all-messages provider
+# - mount the organizer host plugin (sidebar page, /tidy command, agent tool)
+
+- id: session-title-llm
+  disabled: true
+
+- insert:
+    - id: conversation-tidy
+      name: 'dsh-conversation-tidy'
+      config:
+        titleCadence: all-prompts
+        targetWords: 5
+        targetCjkCharacters: 10
+        maxInputBytes: 98304
+        maxOutputTokens: 4096
+        timeoutMs: 60000
+        maxHandoffChars: 30000
