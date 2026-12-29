@@ -127,7 +127,7 @@ export function apply(ctx, config = {}) {
         'Actions:',
         '- list: list conversations with ids, titles and title flags (set includeArchived=true to include archived ones).',
         '- inspect: show the human prompts of a conversation with their 1-based promptIndex and atSeq, reply previews, suggested titles, and likely topic boundaries.',
-        '- refresh_title: generate a fresh title from all user messages and apply it. The new title is pinned.',
+        '- refresh_title: generate a fresh short title from all user messages, sized near the median of the other clean conversation titles (hard limit: 10 CJK characters or 6 words), and apply it. The new title is pinned.',
         '- rename: set an exact title.',
         '- split: split a conversation at a human-prompt boundary. The earlier part becomes a native fork; the later part becomes a new conversation with a handoff transcript. The original is archived by default. Without splitAtPrompt/atSeq, the strongest detected topic shift is used. Always call inspect first when choosing a boundary; the later part starts at prompt splitAtPrompt (1-based).',
         'If sessionId is omitted, the current conversation is used.',

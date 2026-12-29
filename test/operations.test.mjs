@@ -14,6 +14,7 @@ const sourceEvents = [
 
 const calls = { rename: [], fork: [], create: [], prompt: [], archive: [], appended: [] }
 let nextId = 0
+const extraTitles = {}
 
 const fakeSession = {
   id: 's1',
@@ -70,7 +71,14 @@ const ctx = {
         sessionId: id,
         value: {
           session: { id, isSeeded: false, createdAt: 1000, cwd: 'C:\\work' },
-          title: { title: 'Greeting', source: { kind: 'provider', provider: 'session-title-first-prompt-llm' }, messageSeqs: [0] },
+          title: {
+            title: extraTitles[id] ?? 'Greeting',
+            source: {
+              kind: 'provider',
+              provider: id === 's6' ? 'session-title-first-prompt-llm' : id in extraTitles ? 'other-provider' : 'session-title-first-prompt-llm',
+            },
+            messageSeqs: [0],
+          },
         },
       }))
     },
@@ -148,6 +156,70 @@ assert.ok(requestEvent.data.messages[0].id)
 assert.equal(requestEvent.data.messages[0].role, 'user')
 assert.ok(calls.rename.some(entry => entry.sessionId === 's1' && entry.title === '量子计算科普 PPT'))
 console.log('ok - manual title generation logs its request and renames')
+
+Object.assign(extraTitles, {
+  s2: '对话整理',
+  s3: '量子计算科普',
+  s4: '季度总结报告计划',
+  s5: '年度市场推广计划报告',
+  s6: '旧来源的短标题',
+  s7: 'Login bug fix',
+  s8: 'Quarterly budget review meeting',
+  s9: 'Weekend farmers market photo walk',
+  s10: 'Greeting',
+  s11: '归档的旧标题',
+})
+ctx.sessionController.list = async () => ({
+  items: [
+    {
+      sessionId: 's1',
+      updatedAt: 2000,
+      running: false,
+      blank: false,
+      cwd: 'C:\\work',
+      projections: { values: { title: 'Greeting' } },
+    },
+    ...Object.keys(extraTitles).map((id, index) => ({
+      sessionId: id,
+      updatedAt: 1900 - index,
+      running: false,
+      blank: false,
+      cwd: 'C:\\work',
+      projections: { values: { title: extraTitles[id] } },
+    })),
+  ],
+})
+archived.push('s11')
+
+calls.appended.length = 0
+const profiledRefresh = await ops.refreshTitle('s1')
+assert.equal(profiledRefresh.title, '量子计算科普 PPT')
+const profiledRequest = calls.appended.find(event => event.type === 'session/title-llm-request')
+assert.ok(profiledRequest, 'profiled title LLM request was logged')
+assert.ok(
+  profiledRequest.data.system.includes('aim for about 4 words in non-CJK languages or 7 CJK characters'),
+  profiledRequest.data.system,
+)
+console.log('ok - refreshTitle sizes the new title after the other clean titles')
+
+const originalList = ctx.sessionController.list
+const originalListSessions = ctx.sessionQuery.listSessions
+ctx.sessionController.list = async () => { throw new Error('list unavailable') }
+ctx.sessionQuery.listSessions = async () => { throw new Error('query unavailable') }
+try {
+  calls.appended.length = 0
+  const fallbackRefresh = await ops.refreshTitle('s1')
+  assert.equal(fallbackRefresh.title, '量子计算科普 PPT')
+  const fallbackRequest = calls.appended.find(event => event.type === 'session/title-llm-request')
+  assert.ok(
+    fallbackRequest.data.system.includes('aim for about 5 words in non-CJK languages or 10 CJK characters'),
+    fallbackRequest.data.system,
+  )
+  console.log('ok - refreshTitle still generates a title when the title survey fails')
+} finally {
+  ctx.sessionController.list = originalList
+  ctx.sessionQuery.listSessions = originalListSessions
+}
 
 const split = await ops.split({
   sessionId: 's1',

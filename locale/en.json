@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Conversation tidy",
-    "description": "Audit and regenerate conversation titles, inspect topic boundaries, and split one conversation into two independent conversations. Includes a sidebar page, a /tidy command, and a tidy_conversations agent tool.",
+    "description": "Audit and regenerate conversation titles, summarize the current conversation from a header button, align new titles with the length of other titles, inspect topic boundaries, and split one conversation into two independent conversations. Includes a conversation header button, a sidebar page, a /tidy command, and a tidy_conversations agent tool.",
     "detail": "docs/DETAIL.md"
   },
   "title": "Conversation tidy",

@@ -121,5 +121,51 @@ test('handoff text respects the character budget', () => {
   assert.equal(result.truncated, true)
 })
 
+test('title length helpers count Han characters and Latin words', () => {
+  assert.equal(T.countCjkCharacters('量子计算科普 PPT'), 6)
+  assert.equal(T.countCjkCharacters('Hello world'), 0)
+  assert.equal(T.countLatinWords('量子计算科普 PPT'), 1)
+  assert.equal(T.countLatinWords('Build a tidy plugin, please!'), 5)
+  assert.equal(T.median([5, 1, 3, 2]), 2.5)
+})
+
+test('title length profile follows the median of clean titles', () => {
+  const profile = T.computeTitleLengthProfile([
+    { title: '对话整理', titleSource: 'user', flags: [] },
+    { title: '量子计算科普', titleSource: 'provider', flags: [] },
+    { title: '季度总结报告计划', titleSource: 'user', flags: [] },
+    { title: '年度市场推广计划报告', titleSource: 'user', flags: [] },
+    { title: '旧来源的短标题', titleSource: 'provider', flags: ['old-auto'] },
+    { title: 'Login bug fix', titleSource: 'provider', flags: [] },
+    { title: 'Quarterly budget review meeting', titleSource: 'user', flags: [] },
+    { title: 'Weekend farmers market photo walk', titleSource: 'provider', flags: [] },
+    { title: '小标题', titleSource: 'user', flags: ['generic'] },
+    { title: 'Greeting', titleSource: 'provider', flags: [] },
+    { title: 'hi', titleSource: 'user', flags: [] },
+    { title: '这是超过十个汉字的标题', titleSource: 'provider', flags: [] },
+    { title: '归档的旧标题', titleSource: 'user', archived: true, flags: [] },
+  ], { targetCjkCharacters: 10, targetWords: 5 })
+  assert.equal(profile.cjkSamples, 5)
+  assert.equal(profile.latinSamples, 3)
+  assert.equal(profile.targetCjkCharacters, 7)
+  assert.equal(profile.targetWords, 4)
+})
+
+test('title length profile falls back to configured targets', () => {
+  const profile = T.computeTitleLengthProfile([
+    { title: 'Greeting', titleSource: 'provider' },
+    { title: '测试', titleSource: 'user' },
+    { title: '归档的旧标题', titleSource: 'user', archived: true },
+    { title: '这是超过十个汉字的标题', titleSource: 'provider' },
+  ], { targetCjkCharacters: 8, targetWords: 4 })
+  assert.equal(profile.cjkSamples, 0)
+  assert.equal(profile.latinSamples, 0)
+  assert.equal(profile.targetCjkCharacters, 8)
+  assert.equal(profile.targetWords, 4)
+  const clamped = T.computeTitleLengthProfile([], { targetCjkCharacters: 99, targetWords: 99 })
+  assert.equal(clamped.targetCjkCharacters, 10)
+  assert.equal(clamped.targetWords, 6)
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)
 if (failed > 0) process.exit(1)

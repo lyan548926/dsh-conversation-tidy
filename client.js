@@ -100,12 +100,37 @@ window.__ModuleLoader__.load({
 }
 `
 
+    const HEADER_CSS = `
+.ct-header-action { appearance: none; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 26px; min-height: 26px; padding: 0 8px; border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, .28)); border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary, #6b7280); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .12s ease, border-color .12s ease, color .12s ease; }
+.ct-header-action:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, .1)); color: var(--dsw-alias-label-primary, #1f2328); }
+.ct-header-action:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #4f6ef7); outline-offset: 1px; }
+.ct-header-action:disabled { cursor: default; opacity: .65; }
+.ct-header-action-done { color: var(--dsw-alias-state-success-primary, #16a34a); border-color: var(--dsw-alias-state-success-primary, #16a34a); }
+.ct-header-action-error { color: var(--dsw-alias-state-error-primary, #dc2626); border-color: var(--dsw-alias-state-error-primary, #dc2626); }
+.ct-header-icon { display: block; flex: none; }
+.ct-header-spinner { display: block; flex: none; box-sizing: border-box; width: 11px; height: 11px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ct-header-spin .8s linear infinite; }
+.ct-header-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@keyframes ct-header-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ct-header-spinner { animation: none; border-right-color: currentColor; opacity: .6; }
+  .ct-header-action { transition: none; }
+}
+`
+
     const ZH = {
       nav: '对话整理',
       commandLabel: '对话整理',
       commandDescription: '打开对话标题与话题整理页面',
+      headerAction: '总结标题',
+      headerActionBusy: '总结中…',
+      headerActionDone: '已更新',
+      headerActionRetry: '重试',
+      headerActionTitle: '为当前对话总结简短标题（最多 10 个汉字或 6 个英文单词），并尽量与其他标题长度相近。',
+      headerActionGenerating: '正在为当前对话总结标题…',
+      headerActionSuccess: '标题已更新为「{title}」',
+      headerActionError: '总结标题失败：{message}。点击可重试。',
       pageTitle: '对话整理',
-      pageSubtitle: '整理会话标题；把混在一起的两个话题拆成两个独立对话。输入 /tidy 也可打开此页。',
+      pageSubtitle: '整理会话标题；把混在一起的两个话题拆成两个独立对话。输入 /tidy 也可打开此页，或在对话标题栏点「总结标题」。',
       refresh: '刷新',
       optimizeTitles: '优化标题（{count}）',
       stop: '停止',
@@ -203,8 +228,16 @@ window.__ModuleLoader__.load({
       nav: 'Conversation tidy',
       commandLabel: 'Conversation tidy',
       commandDescription: 'Open the conversation title and topic organizer',
+      headerAction: 'Tidy title',
+      headerActionBusy: 'Tidying…',
+      headerActionDone: 'Updated',
+      headerActionRetry: 'Retry',
+      headerActionTitle: 'Summarize this conversation into a short title (up to 10 CJK characters or 6 English words) that fits the length of the other titles.',
+      headerActionGenerating: 'Generating a short title for this conversation…',
+      headerActionSuccess: 'Title updated to "{title}"',
+      headerActionError: 'Could not tidy the title: {message}. Click to retry.',
       pageTitle: 'Conversation tidy',
-      pageSubtitle: 'Clean up session titles and split one conversation with two unrelated topics into two conversations. Type /tidy to open this page.',
+      pageSubtitle: 'Clean up session titles and split one conversation with two unrelated topics into two conversations. Type /tidy to open this page, or use “Tidy title” in the conversation header.',
       refresh: 'Refresh',
       optimizeTitles: 'Tidy titles ({count})',
       stop: 'Stop',
@@ -393,6 +426,135 @@ window.__ModuleLoader__.load({
           h('rect', { x: 4, y: 6, width: 14, height: 15, rx: 4.5, stroke: 'currentColor', strokeWidth: 2 }),
           h('rect', { x: 18, y: 15, width: 14, height: 15, rx: 4.5, stroke: 'currentColor', strokeWidth: 2, opacity: 0.82 }),
           h('path', { d: 'M8 11h6M8 15h6M22 20h6M22 24h6', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', opacity: 0.72 }),
+        )
+      }
+
+      const headerIcon = (tone) => {
+        if (tone === 'busy') return h('span', { className: 'ct-header-spinner', 'aria-hidden': true })
+        if (tone === 'done') {
+          return h('svg', {
+            className: 'ct-header-icon', width: 13, height: 13, viewBox: '0 0 24 24',
+            fill: 'none', 'aria-hidden': true,
+          }, h('path', {
+            d: 'M5 12.5l4.2 4.2L19 6.8', stroke: 'currentColor', strokeWidth: 2.2,
+            strokeLinecap: 'round', strokeLinejoin: 'round',
+          }))
+        }
+        if (tone === 'error') {
+          return h('svg', {
+            className: 'ct-header-icon', width: 13, height: 13, viewBox: '0 0 24 24',
+            fill: 'none', 'aria-hidden': true,
+          },
+            h('path', { d: 'M4 11a8 8 0 1 1 2.3 6.4', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' }),
+            h('path', { d: 'M4 5v6h6', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' })
+          )
+        }
+        return h('svg', {
+          className: 'ct-header-icon', width: 13, height: 13, viewBox: '0 0 24 24',
+          fill: 'none', 'aria-hidden': true,
+        },
+          h('path', {
+            d: 'M11 3.5l1.8 4.7 4.7 1.8-4.7 1.8L11 16.5l-1.8-4.7L4.5 10l4.7-1.8L11 3.5Z',
+            stroke: 'currentColor', strokeWidth: 1.7, strokeLinejoin: 'round',
+          }),
+          h('path', { d: 'M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z', fill: 'currentColor' })
+        )
+      }
+
+      /** Compact action in the conversation header: one click renames this session. */
+      function HeaderButton(props) {
+        const sessionId = props && props.sessionId
+        const [busy, setBusy] = React.useState(false)
+        const [outcome, setOutcome] = React.useState(null)
+        const requestRef = React.useRef(null)
+        const timerRef = React.useRef(null)
+        const mountedRef = React.useRef(true)
+
+        const clearTimer = () => {
+          if (timerRef.current !== null) {
+            clearTimeout(timerRef.current)
+            timerRef.current = null
+          }
+        }
+
+        React.useEffect(() => {
+          mountedRef.current = true
+          return () => {
+            mountedRef.current = false
+            requestRef.current = null
+            clearTimer()
+          }
+        }, [])
+
+        // A new session gets a fresh state; responses for the previous session
+        // are ignored because their request token no longer matches.
+        React.useEffect(() => {
+          requestRef.current = null
+          clearTimer()
+          setBusy(false)
+          setOutcome(null)
+        }, [sessionId])
+
+        const generate = async () => {
+          if (requestRef.current !== null) return
+          if (typeof sessionId !== 'string' || sessionId.length === 0) return
+          const token = {}
+          requestRef.current = token
+          clearTimer()
+          setBusy(true)
+          setOutcome(null)
+          try {
+            const result = await callApi('refreshTitle', { sessionId })
+            if (!mountedRef.current || requestRef.current !== token) return
+            const title = result && typeof result.title === 'string' ? result.title : ''
+            requestRef.current = null
+            setBusy(false)
+            setOutcome({ tone: 'done', message: tf('headerActionSuccess', { title }) })
+            timerRef.current = setTimeout(() => {
+              timerRef.current = null
+              if (mountedRef.current && requestRef.current === null) setOutcome(null)
+            }, 3200)
+          } catch (error) {
+            if (!mountedRef.current || requestRef.current !== token) return
+            requestRef.current = null
+            setBusy(false)
+            setOutcome({
+              tone: 'error',
+              message: tf('headerActionError', { message: (error && error.message) || tf('requestFailed') }),
+            })
+          }
+        }
+
+        const tone = busy ? 'busy' : outcome ? outcome.tone : 'idle'
+        const label = tone === 'busy' ? tf('headerActionBusy')
+          : tone === 'done' ? tf('headerActionDone')
+            : tone === 'error' ? tf('headerActionRetry')
+              : tf('headerAction')
+        const tooltip = tone === 'busy' ? tf('headerActionGenerating')
+          : outcome ? outcome.message
+            : tf('headerActionTitle')
+        const disabled = busy || typeof sessionId !== 'string' || sessionId.length === 0
+
+        return h(React.Fragment, null,
+          h('style', null, HEADER_CSS),
+          h('button', {
+            type: 'button',
+            className: 'ct-header-action'
+              + (tone === 'done' ? ' ct-header-action-done' : '')
+              + (tone === 'error' ? ' ct-header-action-error' : ''),
+            onClick: generate,
+            disabled,
+            title: tooltip,
+            'aria-busy': busy ? 'true' : undefined,
+          },
+            headerIcon(tone),
+            h('span', { className: 'ct-header-label' }, label)
+          ),
+          h('span', {
+            className: 'ct-header-live',
+            role: tone === 'error' ? 'alert' : 'status',
+            'aria-live': tone === 'error' ? 'assertive' : 'polite',
+          }, busy ? '' : (outcome ? outcome.message : ''))
         )
       }
 
@@ -1036,7 +1198,7 @@ window.__ModuleLoader__.load({
         )
       }
 
-      return { Panel, SidebarIcon }
+      return { Panel, SidebarIcon, HeaderButton }
     }
 
     function apply(ctx) {
@@ -1057,7 +1219,7 @@ window.__ModuleLoader__.load({
           }
         }
       }
-      const { Panel, SidebarIcon } = createComponents(t, navigate)
+      const { Panel, SidebarIcon, HeaderButton } = createComponents(t, navigate)
 
       ctx.slots.inject('main', () => ctx.slots.register({
         name: 'main',
@@ -1072,6 +1234,13 @@ window.__ModuleLoader__.load({
         label: () => t('nav'),
         locale: NS,
       }, SidebarIcon))
+
+      ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+        name: 'conversation.session.header.actions',
+        id: 'conversation-tidy-title',
+        order: 20,
+        locale: NS,
+      }, HeaderButton))
 
       ctx.inject(['commandUi', 'layout'], (scoped) => {
         try {
