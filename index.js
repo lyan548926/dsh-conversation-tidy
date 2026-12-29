@@ -25,6 +25,7 @@ export const inject = [
   'connection',
   'llm',
   'sessionController',
+  'sessionPersistence',
   'sessionQuery',
   'sessionTitle',
   'sessions',
@@ -105,6 +106,19 @@ export function apply(ctx, config = {}) {
             break
           case 'refreshTitle':
             value = await operations.refreshTitle(body.sessionId, request.signal)
+            break
+          case 'archiveSession':
+            value = await operations.archiveSession(
+              body.sessionId,
+              { stopActivity: body.stopActivity === true },
+              request.signal,
+            )
+            break
+          case 'unarchiveSession':
+            value = await operations.unarchiveSession(body.sessionId, request.signal)
+            break
+          case 'deleteSession':
+            value = await operations.deleteSession(body.sessionId, request.signal)
             break
           case 'split':
             value = await operations.split(body, request.signal)

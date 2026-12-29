@@ -25,12 +25,18 @@ window.__ModuleLoader__.load({
 .ct-btn-link { border-color: transparent; background: transparent; color: var(--dsw-alias-brand-primary, #4f6ef7); padding-left: 5px; padding-right: 5px; }
 .ct-btn-link:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, .04)); border-color: transparent; }
 .ct-btn-danger { color: var(--dsw-alias-state-error-primary, #dc2626); }
+.ct-btn-quick { min-height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; white-space: nowrap; }
 .ct-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 10px 0; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2, #e5e7eb); border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f5f6f8); color: var(--dsw-alias-label-primary, #1f2328); font-size: 12.5px; line-height: 1.55; }
 .ct-notice-success { border-color: var(--dsw-alias-state-success-primary, #16a34a); background: var(--dsw-alias-state-success-tertiary, transparent); }
 .ct-notice-warn { border-color: var(--dsw-alias-state-warn-primary, #b45309); background: var(--dsw-alias-state-warn-tertiary, transparent); }
 .ct-notice-error { border-color: var(--dsw-alias-state-error-primary, #dc2626); color: var(--dsw-alias-state-error-primary, #dc2626); }
 .ct-notice-close { flex: none; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; opacity: .7; padding: 0 2px; }
 .ct-notice-close:hover { opacity: 1; }
+.ct-confirm { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 11px 12px; border: 1px solid var(--dsw-alias-state-error-primary, #dc2626); border-radius: 10px; background: var(--dsw-alias-bg-layer-1, #fff); }
+.ct-confirm-archive { border-color: var(--dsw-alias-state-warn-primary, #b45309); }
+.ct-confirm-title { font-size: 13.5px; line-height: 1.5; font-weight: 600; }
+.ct-confirm-text { color: var(--dsw-alias-label-secondary, #6b7280); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.ct-confirm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ct-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 10px; }
 .ct-search { flex: 1 1 240px; min-width: 160px; }
 .ct-input { box-sizing: border-box; width: 100%; min-height: 32px; padding: 6px 9px; border: 1px solid var(--dsw-alias-border-l2, #e5e7eb); border-radius: 8px; background: var(--dsw-alias-bg-layer-1, #fff); color: var(--dsw-alias-label-primary, #1f2328); font: inherit; font-size: 12.5px; line-height: 1.4; }
@@ -51,6 +57,7 @@ window.__ModuleLoader__.load({
 .ct-card { min-width: 0; padding: 12px 14px; border: 1px solid var(--dsw-alias-border-l1, #e5e7eb); border-radius: 12px; background: var(--dsw-alias-bg-layer-1, #fff); }
 .ct-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .ct-card-main { flex: 1 1 0; min-width: 0; }
+.ct-card-side { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .ct-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .ct-title-text { font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
 .ct-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; color: var(--dsw-alias-label-secondary, #6b7280); font-size: 12px; line-height: 1.5; }
@@ -97,6 +104,8 @@ window.__ModuleLoader__.load({
   .ct-head { flex-direction: column; align-items: stretch; }
   .ct-head-actions { justify-content: flex-start; }
   .ct-title { font-size: 20px; }
+  .ct-card-head { flex-wrap: wrap; }
+  .ct-card-side { margin-left: auto; }
 }
 `
 
@@ -221,6 +230,27 @@ window.__ModuleLoader__.load({
       splitKept: '保留',
       splitTitlesNote: '标题可以先改好，再确认拆分；拆分后的标题会固定为手动标题。',
       splitTitlesEmptyHint: '标题留空时，会根据用户提问自动生成。',
+      archive: '归档',
+      unarchive: '取消归档',
+      delete: '删除',
+      archiveHint: '归档对话（从列表隐藏，可恢复）',
+      unarchiveHint: '取消归档，恢复到普通列表',
+      deleteHint: '删除对话记录（移入本地回收站）',
+      archiveActionLabel: '归档对话：{title}',
+      unarchiveActionLabel: '取消归档对话：{title}',
+      deleteActionLabel: '删除对话：{title}',
+      archivedNotice: '已归档「{title}」。勾选“显示已归档”可以恢复。',
+      unarchivedNotice: '已取消归档「{title}」。',
+      deletedNotice: '已删除「{title}」。会话文件已移到本地回收站（conversation-tidy-trash），恢复方法见 README。',
+      confirmArchiveTitle: '归档有活动中的对话？',
+      confirmArchiveBody: '「{title}」还有进行中的活动。归档会先停止它当前的活动，再把它隐藏。',
+      confirmArchiveAction: '停止并归档',
+      confirmDeleteTitle: '删除这个对话？',
+      confirmDeleteBody: '「{title}」的会话记录会被移到 DSH 目录下的本地回收站 conversation-tidy-trash，之后不再出现在对话列表里。共享附件不会被删除；需要时可按 README 的说明手动恢复。',
+      confirmDeleteAction: '移到回收站',
+      confirmCancel: '取消',
+      deleteRunningBlocked: '这个对话正在运行。请等当前回合结束后再删除。',
+      deleteLiveBlocked: '这个对话还打开着。请先切换到其他对话，等它释放后再删除。',
       providerWarning: '自动标题提供者未接管（可能已有另一个标题提供者）。手动生成标题和改名仍然可用。',
     }
 
@@ -328,6 +358,27 @@ window.__ModuleLoader__.load({
       splitKept: 'Kept',
       splitTitlesNote: 'You can edit the titles before confirming; split titles are pinned as manual titles.',
       splitTitlesEmptyHint: 'If a title is left empty, it is generated from the user prompts.',
+      archive: 'Archive',
+      unarchive: 'Unarchive',
+      delete: 'Delete',
+      archiveHint: 'Archive conversation (hide it from the list; reversible)',
+      unarchiveHint: 'Unarchive conversation and restore it to the normal list',
+      deleteHint: 'Delete conversation records (move them to the local recycle bin)',
+      archiveActionLabel: 'Archive conversation: {title}',
+      unarchiveActionLabel: 'Unarchive conversation: {title}',
+      deleteActionLabel: 'Delete conversation: {title}',
+      archivedNotice: 'Archived "{title}". Turn on "Show archived" to restore it.',
+      unarchivedNotice: 'Unarchived "{title}".',
+      deletedNotice: 'Deleted "{title}". Its session files were moved to the local recycle bin (conversation-tidy-trash); see the README for details.',
+      confirmArchiveTitle: 'Archive a conversation with active work?',
+      confirmArchiveBody: '"{title}" still has active work. Archiving will stop that activity first, then hide the conversation.',
+      confirmArchiveAction: 'Stop and archive',
+      confirmDeleteTitle: 'Delete this conversation?',
+      confirmDeleteBody: 'The session files for "{title}" will be moved to conversation-tidy-trash under the DSH directory and will no longer appear in the conversation list. Shared attachments are not deleted; see the README for manual recovery.',
+      confirmDeleteAction: 'Move to recycle bin',
+      confirmCancel: 'Cancel',
+      deleteRunningBlocked: 'This conversation is running. Wait for the current turn to finish before deleting it.',
+      deleteLiveBlocked: 'This conversation is still open. Switch to another conversation so it is released, then delete it.',
       providerWarning: 'The automatic title provider was not installed (another title provider may already be active). Manual title generation and renaming still work.',
     }
 
@@ -353,7 +404,9 @@ window.__ModuleLoader__.load({
         throw new Error('HTTP ' + response.status)
       }
       if (!body || body.ok !== true) {
-        throw new Error((body && body.error && body.error.message) || ('HTTP ' + response.status))
+        const error = new Error((body && body.error && body.error.message) || ('HTTP ' + response.status))
+        if (body && body.error && typeof body.error.code === 'string') error.code = body.error.code
+        throw error
       }
       return body.value
     }
@@ -570,6 +623,34 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function renderConfirm(p) {
+        const confirm = p.confirm
+        if (!confirm) return null
+        const item = confirm.item
+        const title = (item && item.title) || tf('untitled')
+        const isArchive = confirm.kind === 'archive'
+        const message = confirm.message || (isArchive
+          ? tf('confirmArchiveBody', { title })
+          : tf('confirmDeleteBody', { title }))
+        const heading = tf(isArchive ? 'confirmArchiveTitle' : 'confirmDeleteTitle')
+        return h('div', {
+          className: 'ct-confirm' + (isArchive ? ' ct-confirm-archive' : ''),
+          role: 'group',
+          'aria-label': heading,
+        },
+          h('div', { className: 'ct-confirm-title' }, heading),
+          h('div', { className: 'ct-confirm-text' }, message),
+          h('div', { className: 'ct-confirm-actions' },
+            h('button', {
+              type: 'button',
+              className: 'ct-btn' + (isArchive ? ' ct-btn-primary' : ' ct-btn-danger'),
+              onClick: isArchive ? p.acceptArchive : p.acceptDelete,
+            }, tf(isArchive ? 'confirmArchiveAction' : 'confirmDeleteAction')),
+            h('button', { type: 'button', className: 'ct-btn', onClick: () => p.setConfirm(null) }, tf('confirmCancel'))
+          )
+        )
+      }
+
       function renderBatch(p) {
         const batch = p.batch
         if (!batch) return null
@@ -690,6 +771,24 @@ window.__ModuleLoader__.load({
                       ...flags.map(flag => h('span', { key: flag, className: 'ct-chip ' + flagClass(flag) }, flagLabel(flag))),
                     ]
                   )
+            ),
+            h('div', { className: 'ct-card-side' },
+              h('button', {
+                type: 'button',
+                className: 'ct-btn ct-btn-quick',
+                disabled: busy,
+                title: item.archived ? tf('unarchiveHint') : tf('archiveHint'),
+                'aria-label': tf(item.archived ? 'unarchiveActionLabel' : 'archiveActionLabel', { title: item.title || tf('untitled') }),
+                onClick: () => (item.archived ? p.unarchiveOne(item) : p.archiveOne(item)),
+              }, item.archived ? tf('unarchive') : tf('archive')),
+              h('button', {
+                type: 'button',
+                className: 'ct-btn ct-btn-quick ct-btn-danger',
+                disabled: busy,
+                title: tf('deleteHint'),
+                'aria-label': tf('deleteActionLabel', { title: item.title || tf('untitled') }),
+                onClick: () => p.askDelete(item),
+              }, tf('delete'))
             )
           ),
           h('div', { className: 'ct-meta' },
@@ -725,6 +824,7 @@ window.__ModuleLoader__.load({
             )
           ),
           renderNotice(p),
+          renderConfirm(p),
           p.providerActive === false ? h('div', { className: 'ct-note ct-note-warn' }, tf('providerWarning')) : null,
           h('div', { className: 'ct-toolbar' },
             h('input', {
@@ -898,6 +998,7 @@ window.__ModuleLoader__.load({
         const [notice, setNotice] = React.useState(null)
         const [busyId, setBusyId] = React.useState('')
         const [editing, setEditing] = React.useState(null)
+        const [confirm, setConfirm] = React.useState(null)
         const [batch, setBatch] = React.useState(null)
         const [batchFailures, setBatchFailures] = React.useState([])
         const [view, setView] = React.useState({ mode: 'list' })
@@ -1007,6 +1108,126 @@ window.__ModuleLoader__.load({
           }
         }
 
+        const applyArchived = (item, archived) => {
+          if (archived) {
+            if (includeArchived) {
+              setItems(prev => prev.map(current => current.sessionId === item.sessionId
+                ? { ...current, archived: true, running: false }
+                : current))
+            } else {
+              setItems(prev => prev.filter(current => current.sessionId !== item.sessionId))
+              setTotal(prev => Math.max(0, prev - 1))
+            }
+            return
+          }
+          setItems(prev => prev.map(current => current.sessionId === item.sessionId
+            ? { ...current, archived: false }
+            : current))
+        }
+
+        const archiveOne = async (item) => {
+          if (busyId !== '' || (batch !== null && batch.running)) return
+          const id = item.sessionId
+          setConfirm(null)
+          setBusyId(id)
+          setNotice(null)
+          try {
+            await callApi('archiveSession', { sessionId: id })
+            if (!mountedRef.current) return
+            applyArchived(item, true)
+            if (editing !== null && editing.sessionId === id) setEditing(null)
+            setNotice({ tone: 'success', text: tf('archivedNotice', { title: item.title || tf('untitled') }) })
+          } catch (error) {
+            if (!mountedRef.current) return
+            if (error && error.code === 'conversation-tidy/active-session') {
+              setConfirm({ kind: 'archive', item, message: (error && error.message) || '' })
+            } else {
+              fail(error)
+            }
+          } finally {
+            if (mountedRef.current) setBusyId('')
+          }
+        }
+
+        const acceptArchive = async () => {
+          if (confirm === null || confirm.kind !== 'archive') return
+          if (busyId !== '' || (batch !== null && batch.running)) return
+          const item = confirm.item
+          const id = item.sessionId
+          setConfirm(null)
+          setBusyId(id)
+          setNotice(null)
+          try {
+            await callApi('archiveSession', { sessionId: id, stopActivity: true })
+            if (!mountedRef.current) return
+            applyArchived(item, true)
+            if (editing !== null && editing.sessionId === id) setEditing(null)
+            setNotice({ tone: 'success', text: tf('archivedNotice', { title: item.title || tf('untitled') }) })
+          } catch (error) {
+            fail(error)
+          } finally {
+            if (mountedRef.current) setBusyId('')
+          }
+        }
+
+        const unarchiveOne = async (item) => {
+          if (busyId !== '' || (batch !== null && batch.running)) return
+          const id = item.sessionId
+          setConfirm(null)
+          setBusyId(id)
+          setNotice(null)
+          try {
+            await callApi('unarchiveSession', { sessionId: id })
+            if (!mountedRef.current) return
+            applyArchived(item, false)
+            setNotice({ tone: 'success', text: tf('unarchivedNotice', { title: item.title || tf('untitled') }) })
+          } catch (error) {
+            fail(error)
+          } finally {
+            if (mountedRef.current) setBusyId('')
+          }
+        }
+
+        const askDelete = (item) => {
+          if (busyId !== '' || (batch !== null && batch.running)) return
+          if (item.running === true) {
+            setConfirm(null)
+            setNotice({ tone: 'error', text: tf('deleteRunningBlocked') })
+            return
+          }
+          if (item.agentAvailable === true) {
+            setConfirm(null)
+            setNotice({ tone: 'error', text: tf('deleteLiveBlocked') })
+            return
+          }
+          setEditing(null)
+          setNotice(null)
+          setConfirm({ kind: 'delete', item })
+        }
+
+        const acceptDelete = async () => {
+          if (confirm === null || confirm.kind !== 'delete') return
+          if (busyId !== '' || (batch !== null && batch.running)) return
+          const item = confirm.item
+          const id = item.sessionId
+          setConfirm(null)
+          setBusyId(id)
+          setNotice(null)
+          try {
+            await callApi('deleteSession', { sessionId: id })
+            if (!mountedRef.current) return
+            setItems(prev => prev.filter(current => current.sessionId !== id))
+            setTotal(prev => Math.max(0, prev - 1))
+            setConfirm(null)
+            if (editing !== null && editing.sessionId === id) setEditing(null)
+            setNotice({ tone: 'success', text: tf('deletedNotice', { title: item.title || tf('untitled') }) })
+          } catch (error) {
+            fail(error)
+          } finally {
+            if (mountedRef.current) setBusyId('')
+          }
+        }
+
         const runBatch = async (specifiedTargets) => {
           if (busyId !== '' || (batch !== null && batch.running)) return
           const targets = Array.isArray(specifiedTargets) ? specifiedTargets.slice() : batchTargets.slice()
@@ -1058,6 +1279,7 @@ window.__ModuleLoader__.load({
 
         const openSplit = async (item) => {
           if (busyId !== '' || (batch !== null && batch.running)) return
+          setConfirm(null)
           setNotice(null)
           const sessionId = item.sessionId
           setView({
@@ -1144,7 +1366,7 @@ window.__ModuleLoader__.load({
           }
         }
 
-        const backToList = () => { setView({ mode: 'list' }); setNotice(null); setReloadKey(value => value + 1) }
+        const backToList = () => { setConfirm(null); setView({ mode: 'list' }); setNotice(null); setReloadKey(value => value + 1) }
         const handleOpen = (sessionId) => {
           try { navigate(sessionId) } catch { /* navigation is owned by the host */ }
         }
@@ -1170,6 +1392,8 @@ window.__ModuleLoader__.load({
           busyId,
           editing,
           setEditing,
+          confirm,
+          setConfirm,
           notice,
           setNotice,
           view,
@@ -1179,6 +1403,11 @@ window.__ModuleLoader__.load({
           cancelEdit,
           saveEdit,
           refreshOne,
+          archiveOne,
+          acceptArchive,
+          unarchiveOne,
+          askDelete,
+          acceptDelete,
           runBatch,
           retryFailures,
           stopBatch,

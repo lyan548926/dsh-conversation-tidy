@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { createOperations } from '../lib/operations.js'
 import { resolveTidyConfig } from '../lib/title-core.js'
 
@@ -12,9 +15,11 @@ const sourceEvents = [
   { seq: 6, type: 'assistant/message', time: 7, data: { role: 'assistant', content: [{ type: 'text', text: '可以这样配置' }] } },
 ]
 
-const calls = { rename: [], fork: [], create: [], prompt: [], archive: [], appended: [] }
+const calls = { rename: [], fork: [], create: [], prompt: [], archive: [], archiveOptions: [], unarchive: [], emitted: [], stat: [], appended: [] }
 let nextId = 0
 const extraTitles = {}
+const liveAgents = new Set()
+const statResults = new Map()
 
 const fakeSession = {
   id: 's1',
@@ -102,13 +107,29 @@ const ctx = {
     async flush() {},
   },
   agents: {
-    get() { return undefined },
+    get(id) { return liveAgents.has(id) ? { id, status: 'running', session: fakeSession } : undefined },
   },
   workspaceRegistry: {
     get archivedSessionIds() { return archived.slice() },
     list() { return workspaces },
-    async archiveSession(id) { calls.archive.push(id); archived.push(id) },
+    async archiveSession(id, options) {
+      calls.archive.push(id)
+      calls.archiveOptions.push(options)
+      archived.push(id)
+    },
+    async unarchiveSession(id) {
+      calls.unarchive.push(id)
+      const index = archived.indexOf(id)
+      if (index >= 0) archived.splice(index, 1)
+    },
   },
+  sessionPersistence: {
+    async stat(id) {
+      calls.stat.push(id)
+      return statResults.get(id)
+    },
+  },
+  emit(name, value) { calls.emitted.push({ name, value }) },
   agentDefaultModel: {
     currentSelection() { return { provider: 'default-provider', model: 'default-model' } },
   },
@@ -240,5 +261,113 @@ assert.equal(calls.prompt[0].request.mode, 'queue')
 assert.equal(calls.prompt[0].hasSignal, true)
 assert.deepEqual(calls.archive, ['s1'])
 console.log('ok - split forks the prefix, creates the handoff conversation, archives source')
+
+const archivedResult = await ops.archiveSession('s2')
+assert.equal(archivedResult.archived, true)
+assert.equal(archivedResult.stoppedActivity, false)
+assert.equal(calls.archiveOptions.at(-1), undefined)
+const withoutArchived = await ops.list({ includeArchived: false })
+assert.ok(!withoutArchived.items.some(item => item.sessionId === 's2'))
+const withArchived = await ops.list({ includeArchived: true })
+assert.equal(withArchived.items.find(item => item.sessionId === 's2').archived, true)
+const archiveAgain = await ops.archiveSession('s2')
+assert.equal(archiveAgain.alreadyArchived, true)
+assert.equal(calls.archive.filter(id => id === 's2').length, 1)
+console.log('ok - archiveSession archives through the workspace registry')
+
+const unarchivedResult = await ops.unarchiveSession('s2')
+assert.equal(unarchivedResult.archived, false)
+assert.ok(calls.unarchive.includes('s2'))
+assert.ok(!archived.includes('s2'))
+const restored = await ops.list({ includeArchived: false })
+assert.ok(restored.items.some(item => item.sessionId === 's2'))
+console.log('ok - unarchiveSession restores the conversation')
+
+const realArchive = ctx.workspaceRegistry.archiveSession
+ctx.workspaceRegistry.archiveSession = async (id, options) => {
+  if (options?.stopActivity !== true) {
+    const error = new Error(`cannot archive session '${id}': the session is active (running, tool)`)
+    error.name = 'WorkspaceActiveSessionError'
+    error.activity = [{ kind: 'running' }, { kind: 'tool' }]
+    throw error
+  }
+  calls.archive.push(id)
+  calls.archiveOptions.push(options)
+  archived.push(id)
+}
+try {
+  await assert.rejects(
+    () => ops.archiveSession('s3'),
+    error => error.code === 'conversation-tidy/active-session'
+      && error.message.includes('running, tool')
+      && error.message.includes('是否继续'),
+  )
+  const forced = await ops.archiveSession('s3', { stopActivity: true })
+  assert.equal(forced.archived, true)
+  assert.equal(forced.stoppedActivity, true)
+  assert.deepEqual(calls.archiveOptions.at(-1), { stopActivity: true })
+  console.log('ok - active archive asks to stop activity and supports a confirmed retry')
+} finally {
+  ctx.workspaceRegistry.archiveSession = realArchive
+}
+
+const tempHome = mkdtempSync(join(tmpdir(), 'ct-operations-'))
+const delDir = join(tempHome, 'sessions', '--tmp-work--', 'del1')
+mkdirSync(delDir, { recursive: true })
+const delFile = join(delDir, 'session.v4.jsonl.zstd')
+writeFileSync(delFile, 'fake session data')
+statResults.set('del1', { location: { kind: 'jsonl', path: delFile } })
+
+const baseList = ctx.sessionController.list
+ctx.sessionController.list = async () => {
+  const listed = await baseList()
+  return {
+    items: [
+      ...listed.items,
+      {
+        sessionId: 'del1',
+        updatedAt: 500,
+        running: false,
+        blank: false,
+        agentAvailable: false,
+        cwd: 'C:\\work',
+        projections: { values: { title: '待删除对话' } },
+      },
+    ],
+  }
+}
+try {
+  const beforeDelete = await ops.list({})
+  assert.equal(beforeDelete.items.find(item => item.sessionId === 'del1').agentAvailable, false)
+
+  liveAgents.add('del1')
+  await assert.rejects(
+    () => ops.deleteSession('del1'),
+    error => error.code === 'conversation-tidy/session-in-use',
+  )
+  assert.equal(calls.stat.includes('del1'), false)
+  liveAgents.delete('del1')
+
+  await assert.rejects(
+    () => ops.deleteSession('ghost'),
+    error => error.code === 'conversation-tidy/no-storage',
+  )
+
+  const deleted = await ops.deleteSession('del1', new AbortController().signal)
+  assert.equal(deleted.deleted, true)
+  assert.equal(existsSync(delDir), false)
+  assert.ok(existsSync(join(deleted.trashPath, 'session.v4.jsonl.zstd')))
+  assert.equal(dirname(deleted.trashPath), join(tempHome, 'conversation-tidy-trash'))
+  assert.equal(basename(deleted.trashPath).endsWith('-del1'), true)
+  assert.ok(calls.emitted.some(entry => entry.name === 'api-session/removed' && entry.value === 'del1'))
+
+  await assert.rejects(
+    () => ops.deleteSession('del1'),
+    error => error.code === 'conversation-tidy/not-found',
+  )
+  console.log('ok - deleteSession guards live conversations and moves cold files to the recycle bin')
+} finally {
+  rmSync(tempHome, { recursive: true, force: true })
+}
 
 console.log('\nall operations tests passed')

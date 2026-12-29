@@ -275,4 +275,180 @@ try {
   globalThis.clearTimeout = realClearTimeout
 }
 
+const panelHooks = createHooks()
+Object.assign(react, {
+  useState: panelHooks.useState,
+  useRef: panelHooks.useRef,
+  useEffect: panelHooks.useEffect,
+  useMemo: panelHooks.useMemo,
+})
+const panelFetchCalls = []
+const panelFetch = (url, init) => new Promise((resolve, reject) => {
+  panelFetchCalls.push({ url, init })
+  pendingFetches.push({ resolve, reject })
+})
+const settle = () => new Promise(resolve => setImmediate(resolve))
+const renderPanel = () => {
+  panelHooks.begin()
+  return main.component()
+}
+const allNodes = (node, out = []) => {
+  if (Array.isArray(node)) {
+    for (const child of node) allNodes(child, out)
+    return out
+  }
+  if (!node || typeof node !== 'object') return out
+  out.push(node)
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) allNodes(child, out)
+  }
+  return out
+}
+const nodesByClass = (root, className) => allNodes(root).filter(node =>
+  typeof node.props?.className === 'string' && node.props.className.split(/\s+/).includes(className))
+const firstByClass = (root, className) => nodesByClass(root, className)[0]
+const textOf = (node) => {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  if (node && Array.isArray(node.children)) return node.children.map(textOf).join('')
+  return ''
+}
+const cardWith = (tree, title) => nodesByClass(tree, 'ct-card').find(card => textOf(card).includes(title))
+const sideButtons = (tree, title) => {
+  const card = cardWith(tree, title)
+  assert.ok(card, `card exists: ${title}`)
+  const side = firstByClass(card, 'ct-card-side')
+  assert.ok(side, `card side exists: ${title}`)
+  return side.children.filter(child => child && child.type === 'button')
+}
+const confirmButtons = (tree) => {
+  const box = firstByClass(tree, 'ct-confirm')
+  assert.ok(box, 'confirmation is visible')
+  return nodesByClass(box, 'ct-confirm-actions')[0].children.filter(child => child && child.type === 'button')
+}
+
+const now = Date.now()
+const initialItems = [
+  { sessionId: 's1', title: '普通对话', titleSource: 'provider', flags: [], updatedAt: now, workspace: 'AI space', archived: false, running: false, agentAvailable: false },
+  { sessionId: 's2', title: '正在运行的对话', titleSource: 'user', flags: [], updatedAt: now - 1000, workspace: 'AI space', archived: false, running: true, agentAvailable: true },
+  { sessionId: 's3', title: '打开中的对话', titleSource: 'user', flags: [], updatedAt: now - 2000, workspace: 'AI space', archived: false, running: false, agentAvailable: true },
+  { sessionId: 's4', title: '待删除的对话', titleSource: 'user', flags: [], updatedAt: now - 3000, workspace: 'AI space', archived: false, running: false, agentAvailable: false },
+]
+
+try {
+  globalThis.fetch = panelFetch
+  globalThis.setTimeout = (fn, delay) => {
+    const id = ++nextTimer
+    timers.set(id, { fn, delay })
+    return id
+  }
+  globalThis.clearTimeout = (id) => { timers.delete(id) }
+
+  let panelTree = renderPanel()
+  assert.equal(pendingFetches.length, 1, 'mounting the panel loads the list')
+  assert.deepEqual(JSON.parse(panelFetchCalls[0].init.body), { op: 'list', includeArchived: false })
+  respond({ ok: true, value: { items: initialItems, total: initialItems.length, providerActive: true } })
+  await settle()
+  panelTree = renderPanel()
+  assert.equal(nodesByClass(panelTree, 'ct-card').length, 4)
+
+  let buttons = sideButtons(panelTree, '正在运行的对话')
+  assert.equal(buttons.length, 2)
+  assert.equal(textOf(buttons[0]), '归档')
+  assert.equal(textOf(buttons[1]), '删除')
+
+  const beforeBlocked = panelFetchCalls.length
+  buttons[1].props.onClick()
+  panelTree = renderPanel()
+  assert.equal(panelFetchCalls.length, beforeBlocked, 'a running conversation is not sent to delete')
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('正在运行'))
+  assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
+
+  let pending = sideButtons(panelTree, '普通对话')[0].props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'archiveSession', sessionId: 's1' })
+  panelTree = renderPanel()
+  assert.equal(sideButtons(panelTree, '普通对话')[0].props.disabled, true)
+  respond({ ok: true, value: { sessionId: 's1', archived: true } })
+  await pending
+  panelTree = renderPanel()
+  assert.equal(cardWith(panelTree, '普通对话'), undefined)
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已归档「普通对话」'))
+
+  pending = sideButtons(panelTree, '正在运行的对话')[0].props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'archiveSession', sessionId: 's2' })
+  respond({ ok: false, error: { code: 'conversation-tidy/active-session', message: '这个对话还有进行中的活动（running）。归档会先停止这些活动，是否继续？' } })
+  await pending
+  panelTree = renderPanel()
+  assert.ok(cardWith(panelTree, '正在运行的对话'))
+  assert.ok(textOf(firstByClass(panelTree, 'ct-confirm')).includes('归档有活动中的对话？'))
+  assert.ok(textOf(firstByClass(panelTree, 'ct-confirm')).includes('是否继续？'))
+  let confirm = confirmButtons(panelTree)
+  assert.equal(textOf(confirm[0]), '停止并归档')
+  pending = confirm[0].props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'archiveSession', sessionId: 's2', stopActivity: true })
+  respond({ ok: true, value: { sessionId: 's2', archived: true, stoppedActivity: true } })
+  await pending
+  panelTree = renderPanel()
+  assert.equal(cardWith(panelTree, '正在运行的对话'), undefined)
+  assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
+
+  const beforeLiveBlocked = panelFetchCalls.length
+  sideButtons(panelTree, '打开中的对话')[1].props.onClick()
+  panelTree = renderPanel()
+  assert.equal(panelFetchCalls.length, beforeLiveBlocked, 'an open conversation is not sent to delete')
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('还打开着'))
+  assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
+
+  sideButtons(panelTree, '待删除的对话')[1].props.onClick()
+  panelTree = renderPanel()
+  assert.equal(panelFetchCalls.length, beforeLiveBlocked, 'opening the delete confirmation sends no request')
+  assert.ok(textOf(firstByClass(panelTree, 'ct-confirm')).includes('删除这个对话？'))
+  confirm = confirmButtons(panelTree)
+  assert.equal(textOf(confirm[0]), '移到回收站')
+  pending = confirm[0].props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's4' })
+  respond({ ok: true, value: { sessionId: 's4', deleted: true } })
+  await pending
+  panelTree = renderPanel()
+  assert.equal(cardWith(panelTree, '待删除的对话'), undefined)
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已删除「待删除的对话」'))
+  assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
+
+  const showArchived = nodesByClass(panelTree, 'ct-toggle').find(button => textOf(button) === '显示已归档')
+  assert.ok(showArchived, 'show archived toggle is visible')
+  showArchived.props.onClick()
+  panelTree = renderPanel()
+  assert.equal(pendingFetches.length, 1, 'enabling archived conversations reloads the list')
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'list', includeArchived: true })
+  respond({
+    ok: true,
+    value: {
+      items: [
+        { ...initialItems[0], archived: true },
+        { ...initialItems[1], archived: true, running: false },
+        initialItems[2],
+      ],
+      total: 3,
+      providerActive: true,
+    },
+  })
+  await settle()
+  panelTree = renderPanel()
+  assert.ok(cardWith(panelTree, '普通对话'))
+  buttons = sideButtons(panelTree, '普通对话')
+  assert.equal(textOf(buttons[0]), '取消归档')
+  pending = buttons[0].props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'unarchiveSession', sessionId: 's1' })
+  respond({ ok: true, value: { sessionId: 's1', archived: false } })
+  await pending
+  panelTree = renderPanel()
+  assert.equal(textOf(sideButtons(panelTree, '普通对话')[0]), '归档')
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已取消归档「普通对话」'))
+  console.log('ok - panel quick archive/delete buttons guard, confirm and update the list')
+} finally {
+  globalThis.fetch = realFetch
+  globalThis.setTimeout = realSetTimeout
+  globalThis.clearTimeout = realClearTimeout
+}
+
 console.log('client wiring tests passed')
