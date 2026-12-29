@@ -34,9 +34,15 @@ window.__ModuleLoader__.load({
 .ct-notice-close:hover { opacity: 1; }
 .ct-confirm { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 11px 12px; border: 1px solid var(--dsw-alias-state-error-primary, #dc2626); border-radius: 10px; background: var(--dsw-alias-bg-layer-1, #fff); }
 .ct-confirm-archive { border-color: var(--dsw-alias-state-warn-primary, #b45309); }
+.ct-confirm-warn { border-color: var(--dsw-alias-state-warn-primary, #b45309); }
 .ct-confirm-title { font-size: 13.5px; line-height: 1.5; font-weight: 600; }
 .ct-confirm-text { color: var(--dsw-alias-label-secondary, #6b7280); font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
 .ct-confirm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ct-confirm-option { display: flex; align-items: flex-start; gap: 8px; padding: 8px 9px; border: 1px solid var(--dsw-alias-border-l2, #e5e7eb); border-radius: 8px; background: var(--dsw-alias-bg-layer-2, #f5f6f8); color: var(--dsw-alias-label-primary, #1f2328); font-size: 12.5px; line-height: 1.5; cursor: pointer; }
+.ct-confirm-option input { flex: none; margin: 2px 0 0; accent-color: var(--dsw-alias-state-error-primary, #dc2626); }
+.ct-confirm-option-disabled { opacity: .6; cursor: default; }
+.ct-confirm-path { color: var(--dsw-alias-label-secondary, #6b7280); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.ct-confirm-hint { color: var(--dsw-alias-label-tertiary, #8b93a1); font-size: 11.5px; line-height: 1.55; }
 .ct-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 10px; }
 .ct-search { flex: 1 1 240px; min-width: 160px; }
 .ct-input { box-sizing: border-box; width: 100%; min-height: 32px; padding: 6px 9px; border: 1px solid var(--dsw-alias-border-l2, #e5e7eb); border-radius: 8px; background: var(--dsw-alias-bg-layer-1, #fff); color: var(--dsw-alias-label-primary, #1f2328); font: inherit; font-size: 12.5px; line-height: 1.4; }
@@ -235,19 +241,28 @@ window.__ModuleLoader__.load({
       delete: '删除',
       archiveHint: '归档对话（从列表隐藏，可恢复）',
       unarchiveHint: '取消归档，恢复到普通列表',
-      deleteHint: '删除对话记录（移入本地回收站）',
+      deleteHint: '删除对话记录（可选是否连带删除工作目录文件）',
       archiveActionLabel: '归档对话：{title}',
       unarchiveActionLabel: '取消归档对话：{title}',
       deleteActionLabel: '删除对话：{title}',
       archivedNotice: '已归档「{title}」。勾选“显示已归档”可以恢复。',
       unarchivedNotice: '已取消归档「{title}」。',
       deletedNotice: '已删除「{title}」。会话文件已移到本地回收站（conversation-tidy-trash），恢复方法见 README。',
+      deletedFilesNotice: '已删除「{title}」。会话记录与工作目录中的文件、文件夹已移到本地回收站（conversation-tidy-trash），恢复方法见 README。',
       confirmArchiveTitle: '归档有活动中的对话？',
       confirmArchiveBody: '「{title}」还有进行中的活动。归档会先停止它当前的活动，再把它隐藏。',
       confirmArchiveAction: '停止并归档',
       confirmDeleteTitle: '删除这个对话？',
       confirmDeleteBody: '「{title}」的会话记录会被移到 DSH 目录下的本地回收站 conversation-tidy-trash，之后不再出现在对话列表里。共享附件不会被删除；需要时可按 README 的说明手动恢复。',
       confirmDeleteAction: '移到回收站',
+      confirmDeleteFilesBody: '「{title}」的会话记录，以及该对话工作目录中的全部文件与文件夹，都会被移到 DSH 目录下的本地回收站 conversation-tidy-trash。此操作不会永久删除文件；恢复需要手动把文件夹移回原处。',
+      confirmDeleteFilesAction: '连带删除文件',
+      confirmSharedDeleteTitle: '工作目录被共用，仍要连带删除？',
+      confirmSharedDeleteAction: '仍然连带删除',
+      deleteFilesOption: '同时删除该对话工作目录中的全部文件与文件夹',
+      deleteFilesOptionHint: '只移动该工作目录本身；共享附件不会删除。若目录被其他对话或工作区共用，会再确认一次。',
+      deleteFilesPath: '工作目录：{path}',
+      deleteFilesNoDir: '这个对话没有记录工作目录，只能删除会话记录。',
       confirmCancel: '取消',
       deleteRunningBlocked: '这个对话正在运行。请等当前回合结束后再删除。',
       deleteLiveBlocked: '这个对话还打开着。请先切换到其他对话，等它释放后再删除。',
@@ -363,19 +378,28 @@ window.__ModuleLoader__.load({
       delete: 'Delete',
       archiveHint: 'Archive conversation (hide it from the list; reversible)',
       unarchiveHint: 'Unarchive conversation and restore it to the normal list',
-      deleteHint: 'Delete conversation records (move them to the local recycle bin)',
+      deleteHint: 'Delete conversation records (optionally delete its working directory too)',
       archiveActionLabel: 'Archive conversation: {title}',
       unarchiveActionLabel: 'Unarchive conversation: {title}',
       deleteActionLabel: 'Delete conversation: {title}',
       archivedNotice: 'Archived "{title}". Turn on "Show archived" to restore it.',
       unarchivedNotice: 'Unarchived "{title}".',
       deletedNotice: 'Deleted "{title}". Its session files were moved to the local recycle bin (conversation-tidy-trash); see the README for details.',
+      deletedFilesNotice: 'Deleted "{title}". Its session records, and the files and folders in its working directory, were moved to the local recycle bin (conversation-tidy-trash); see the README for details.',
       confirmArchiveTitle: 'Archive a conversation with active work?',
       confirmArchiveBody: '"{title}" still has active work. Archiving will stop that activity first, then hide the conversation.',
       confirmArchiveAction: 'Stop and archive',
       confirmDeleteTitle: 'Delete this conversation?',
       confirmDeleteBody: 'The session files for "{title}" will be moved to conversation-tidy-trash under the DSH directory and will no longer appear in the conversation list. Shared attachments are not deleted; see the README for manual recovery.',
       confirmDeleteAction: 'Move to recycle bin',
+      confirmDeleteFilesBody: 'The session records for "{title}", plus all files and folders in its working directory, will be moved to conversation-tidy-trash under the DSH directory. This does not permanently erase them; restoring requires moving the folders back manually.',
+      confirmDeleteFilesAction: 'Delete files too',
+      confirmSharedDeleteTitle: 'The working directory is shared. Delete it anyway?',
+      confirmSharedDeleteAction: 'Delete files anyway',
+      deleteFilesOption: 'Also delete all files and folders in this conversation\'s working directory',
+      deleteFilesOptionHint: 'Only the working directory itself is moved; shared attachments are not deleted. If other conversations or workspaces share the directory, you will be asked once more.',
+      deleteFilesPath: 'Working directory: {path}',
+      deleteFilesNoDir: 'This conversation has no recorded working directory, so only its session records can be deleted.',
       confirmCancel: 'Cancel',
       deleteRunningBlocked: 'This conversation is running. Wait for the current turn to finish before deleting it.',
       deleteLiveBlocked: 'This conversation is still open. Switch to another conversation so it is released, then delete it.',
@@ -629,23 +653,56 @@ window.__ModuleLoader__.load({
         const item = confirm.item
         const title = (item && item.title) || tf('untitled')
         const isArchive = confirm.kind === 'archive'
+        const wantsFiles = !isArchive && confirm.deleteWorkspaceFiles === true
+        const sharedWarning = wantsFiles && confirm.sharedWarning === true
+        const workingDirectory = !isArchive && typeof item?.cwd === 'string' && item.cwd.trim().length > 0 ? item.cwd : ''
         const message = confirm.message || (isArchive
           ? tf('confirmArchiveBody', { title })
-          : tf('confirmDeleteBody', { title }))
-        const heading = tf(isArchive ? 'confirmArchiveTitle' : 'confirmDeleteTitle')
+          : wantsFiles
+            ? tf('confirmDeleteFilesBody', { title })
+            : tf('confirmDeleteBody', { title }))
+        const heading = tf(isArchive
+          ? 'confirmArchiveTitle'
+          : sharedWarning ? 'confirmSharedDeleteTitle' : 'confirmDeleteTitle')
+        const actionLabel = tf(isArchive
+          ? 'confirmArchiveAction'
+          : sharedWarning ? 'confirmSharedDeleteAction'
+            : wantsFiles ? 'confirmDeleteFilesAction' : 'confirmDeleteAction')
         return h('div', {
-          className: 'ct-confirm' + (isArchive ? ' ct-confirm-archive' : ''),
+          className: 'ct-confirm' + (isArchive ? ' ct-confirm-archive' : sharedWarning ? ' ct-confirm-warn' : ''),
           role: 'group',
           'aria-label': heading,
         },
           h('div', { className: 'ct-confirm-title' }, heading),
           h('div', { className: 'ct-confirm-text' }, message),
+          isArchive
+            ? null
+            : h('label', { className: 'ct-confirm-option' + (workingDirectory === '' ? ' ct-confirm-option-disabled' : '') },
+                h('input', {
+                  type: 'checkbox',
+                  checked: workingDirectory !== '' && wantsFiles,
+                  disabled: workingDirectory === '',
+                  onChange: event => p.setConfirm({
+                    ...confirm,
+                    deleteWorkspaceFiles: event.target.checked === true,
+                    sharedWarning: false,
+                    message: '',
+                  }),
+                }),
+                h('span', null, tf('deleteFilesOption'))
+              ),
+          isArchive
+            ? null
+            : h('div', { className: 'ct-confirm-path' }, workingDirectory !== '' ? tf('deleteFilesPath', { path: workingDirectory }) : tf('deleteFilesNoDir')),
+          isArchive
+            ? null
+            : h('div', { className: 'ct-confirm-hint' }, tf('deleteFilesOptionHint')),
           h('div', { className: 'ct-confirm-actions' },
             h('button', {
               type: 'button',
               className: 'ct-btn' + (isArchive ? ' ct-btn-primary' : ' ct-btn-danger'),
               onClick: isArchive ? p.acceptArchive : p.acceptDelete,
-            }, tf(isArchive ? 'confirmArchiveAction' : 'confirmDeleteAction')),
+            }, actionLabel),
             h('button', { type: 'button', className: 'ct-btn', onClick: () => p.setConfirm(null) }, tf('confirmCancel'))
           )
         )
@@ -1202,7 +1259,7 @@ window.__ModuleLoader__.load({
           }
           setEditing(null)
           setNotice(null)
-          setConfirm({ kind: 'delete', item })
+          setConfirm({ kind: 'delete', item, deleteWorkspaceFiles: false, sharedWarning: false })
         }
 
         const acceptDelete = async () => {
@@ -1210,18 +1267,37 @@ window.__ModuleLoader__.load({
           if (busyId !== '' || (batch !== null && batch.running)) return
           const item = confirm.item
           const id = item.sessionId
+          const deleteWorkspaceFiles = confirm.deleteWorkspaceFiles === true
+          const confirmSharedWorkspace = confirm.sharedWarning === true
           setConfirm(null)
           setBusyId(id)
           setNotice(null)
           try {
-            await callApi('deleteSession', { sessionId: id })
+            const payload = { sessionId: id, deleteWorkspaceFiles }
+            if (confirmSharedWorkspace) payload.confirmSharedWorkspace = true
+            const result = await callApi('deleteSession', payload)
             if (!mountedRef.current) return
             setItems(prev => prev.filter(current => current.sessionId !== id))
             setTotal(prev => Math.max(0, prev - 1))
             setConfirm(null)
             if (editing !== null && editing.sessionId === id) setEditing(null)
-            setNotice({ tone: 'success', text: tf('deletedNotice', { title: item.title || tf('untitled') }) })
+            if (deleteWorkspaceFiles && result && result.workspaceDeleted === true) {
+              setNotice({ tone: 'success', text: tf('deletedFilesNotice', { title: item.title || tf('untitled') }) })
+            } else {
+              setNotice({ tone: 'success', text: tf('deletedNotice', { title: item.title || tf('untitled') }) })
+            }
           } catch (error) {
+            if (!mountedRef.current) return
+            if (deleteWorkspaceFiles && error && error.code === 'conversation-tidy/workspace-shared') {
+              setConfirm({
+                kind: 'delete',
+                item,
+                deleteWorkspaceFiles: true,
+                sharedWarning: true,
+                message: (error && error.message) || '',
+              })
+              return
+            }
             fail(error)
           } finally {
             if (mountedRef.current) setBusyId('')

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { createOperations } from '../lib/operations.js'
 import { resolveTidyConfig } from '../lib/title-core.js'
 
@@ -368,6 +368,134 @@ try {
   console.log('ok - deleteSession guards live conversations and moves cold files to the recycle bin')
 } finally {
   rmSync(tempHome, { recursive: true, force: true })
+}
+
+{
+  const dataHome = mkdtempSync(join(tmpdir(), 'ct-delete-data-'))
+  const workspaceHome = mkdtempSync(join(tmpdir(), 'ct-delete-ws-'))
+  const extras = []
+  const previousList = ctx.sessionController.list
+  const previousWorkspaceCount = workspaces.length
+  ctx.sessionController.list = async () => {
+    const listed = await previousList()
+    return { items: [...listed.items, ...extras] }
+  }
+  const makeSession = (id) => {
+    const dir = join(dataHome, 'sessions', '--tmp-work--', id)
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'session.v4.jsonl.zstd')
+    writeFileSync(file, 'fake session data')
+    statResults.set(id, { location: { kind: 'jsonl', path: file } })
+    return { id, dir }
+  }
+  const makeWorkspace = (name) => {
+    const dir = join(workspaceHome, name)
+    mkdirSync(join(dir, 'nested'), { recursive: true })
+    writeFileSync(join(dir, 'notes.txt'), 'hello')
+    writeFileSync(join(dir, 'nested', 'deep.txt'), 'world')
+    return dir
+  }
+  try {
+    const keep = makeSession('delkeep')
+    const keepWs = makeWorkspace('keep-project')
+    extras.push({
+      sessionId: 'delkeep', updatedAt: 500, running: false, blank: false, agentAvailable: false,
+      cwd: keepWs, projections: { values: { title: '保留工作目录' } },
+    })
+    const kept = await ops.deleteSession('delkeep', { deleteWorkspaceFiles: false })
+    assert.equal(kept.workspaceDeleted, false)
+    assert.equal(existsSync(keep.dir), false)
+    assert.ok(existsSync(join(keepWs, 'notes.txt')), 'the working directory is kept by default')
+    extras.length = 0
+
+    const target = makeSession('delws')
+    const targetWs = makeWorkspace('project')
+    extras.push({
+      sessionId: 'delws', updatedAt: 500, running: false, blank: false, agentAvailable: false,
+      cwd: 'C:\\fallback',
+      projections: { values: { title: '连带文件删除', workingDirectory: targetWs } },
+    })
+    const listed = await ops.list({})
+    assert.equal(listed.items.find(item => item.sessionId === 'delws').cwd, targetWs)
+    const result = await ops.deleteSession('delws', { deleteWorkspaceFiles: true })
+    assert.equal(result.workspaceDeleted, true)
+    assert.equal(result.workspacePath, resolve(targetWs))
+    assert.equal(existsSync(targetWs), false)
+    assert.equal(existsSync(target.dir), false)
+    assert.equal(existsSync(join(targetWs, 'notes.txt')), false)
+    assert.ok(existsSync(join(result.workspaceTrashPath, 'notes.txt')))
+    assert.ok(existsSync(join(result.workspaceTrashPath, 'nested', 'deep.txt')))
+    assert.equal(dirname(result.workspaceTrashPath), join(dataHome, 'conversation-tidy-trash'))
+    assert.ok(basename(result.workspaceTrashPath).endsWith('-delws-workspace'))
+    extras.length = 0
+
+    const sharedA = makeSession('sharedA')
+    makeSession('sharedB')
+    const sharedWs = makeWorkspace('shared-project')
+    extras.push(
+      {
+        sessionId: 'sharedA', updatedAt: 400, running: false, blank: false, agentAvailable: false,
+        cwd: sharedWs, projections: { values: { title: '共享 A' } },
+      },
+      {
+        sessionId: 'sharedB', updatedAt: 300, running: false, blank: false, agentAvailable: false,
+        cwd: sharedWs, projections: { values: { title: '共享 B' } },
+      },
+    )
+    workspaces.push({ id: 'w-shared', title: 'Shared Project', path: sharedWs, sessionIds: ['sharedA', 'sharedB'] })
+    liveAgents.add('sharedB')
+    await assert.rejects(
+      () => ops.deleteSession('sharedA', { deleteWorkspaceFiles: true, confirmSharedWorkspace: true }),
+      error => error.code === 'conversation-tidy/workspace-in-use',
+    )
+    assert.ok(existsSync(sharedWs))
+    assert.ok(existsSync(sharedA.dir))
+    liveAgents.delete('sharedB')
+    await assert.rejects(
+      () => ops.deleteSession('sharedA', { deleteWorkspaceFiles: true }),
+      error => error.code === 'conversation-tidy/workspace-shared'
+        && error.message.includes('还有 1 个其他对话')
+        && error.message.includes('Shared Project'),
+    )
+    assert.ok(existsSync(sharedWs))
+    assert.ok(existsSync(sharedA.dir))
+    const sharedResult = await ops.deleteSession('sharedA', { deleteWorkspaceFiles: true, confirmSharedWorkspace: true })
+    assert.equal(sharedResult.workspaceDeleted, true)
+    assert.equal(existsSync(sharedWs), false)
+    assert.equal(existsSync(sharedA.dir), false)
+    assert.ok(existsSync(join(sharedResult.workspaceTrashPath, 'notes.txt')))
+    extras.length = 0
+
+    const safe = makeSession('delhome')
+    extras.push({
+      sessionId: 'delhome', running: false, blank: false, agentAvailable: false,
+      cwd: homedir(), projections: { values: { title: '危险目录' } },
+    })
+    await assert.rejects(
+      () => ops.deleteSession('delhome', { deleteWorkspaceFiles: true }),
+      error => error.code === 'conversation-tidy/unsafe-workspace',
+    )
+    assert.ok(existsSync(safe.dir))
+    extras.length = 0
+
+    const missing = makeSession('delmissing')
+    extras.push({
+      sessionId: 'delmissing', running: false, blank: false, agentAvailable: false,
+      cwd: join(workspaceHome, 'does-not-exist'), projections: { values: { title: '缺失目录' } },
+    })
+    await assert.rejects(
+      () => ops.deleteSession('delmissing', { deleteWorkspaceFiles: true }),
+      error => error.code === 'conversation-tidy/workspace-missing',
+    )
+    assert.ok(existsSync(missing.dir))
+    console.log('ok - optional workspace deletion moves whole directories and guards shared, live, unsafe or missing paths')
+  } finally {
+    liveAgents.delete('sharedB')
+    workspaces.length = previousWorkspaceCount
+    ctx.sessionController.list = previousList
+    rmSync(dataHome, { recursive: true, force: true })
+    rmSync(workspaceHome, { recursive: true, force: true })
+  }
 }
 
 console.log('\nall operations tests passed')

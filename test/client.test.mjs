@@ -332,7 +332,8 @@ const initialItems = [
   { sessionId: 's1', title: '普通对话', titleSource: 'provider', flags: [], updatedAt: now, workspace: 'AI space', archived: false, running: false, agentAvailable: false },
   { sessionId: 's2', title: '正在运行的对话', titleSource: 'user', flags: [], updatedAt: now - 1000, workspace: 'AI space', archived: false, running: true, agentAvailable: true },
   { sessionId: 's3', title: '打开中的对话', titleSource: 'user', flags: [], updatedAt: now - 2000, workspace: 'AI space', archived: false, running: false, agentAvailable: true },
-  { sessionId: 's4', title: '待删除的对话', titleSource: 'user', flags: [], updatedAt: now - 3000, workspace: 'AI space', archived: false, running: false, agentAvailable: false },
+  { sessionId: 's4', title: '待删除的对话', titleSource: 'user', flags: [], updatedAt: now - 3000, workspace: 'AI space', archived: false, running: false, agentAvailable: false, cwd: 'C:\\work\\s4' },
+  { sessionId: 's5', title: '连带文件的对话', titleSource: 'user', flags: [], updatedAt: now - 4000, workspace: 'AI space', archived: false, running: false, agentAvailable: false, cwd: 'C:\\work\\files' },
 ]
 
 try {
@@ -350,7 +351,7 @@ try {
   respond({ ok: true, value: { items: initialItems, total: initialItems.length, providerActive: true } })
   await settle()
   panelTree = renderPanel()
-  assert.equal(nodesByClass(panelTree, 'ct-card').length, 4)
+  assert.equal(nodesByClass(panelTree, 'ct-card').length, 5)
 
   let buttons = sideButtons(panelTree, '正在运行的对话')
   assert.equal(buttons.length, 2)
@@ -402,16 +403,79 @@ try {
   sideButtons(panelTree, '待删除的对话')[1].props.onClick()
   panelTree = renderPanel()
   assert.equal(panelFetchCalls.length, beforeLiveBlocked, 'opening the delete confirmation sends no request')
-  assert.ok(textOf(firstByClass(panelTree, 'ct-confirm')).includes('删除这个对话？'))
+  let confirmBox = firstByClass(panelTree, 'ct-confirm')
+  assert.ok(textOf(confirmBox).includes('删除这个对话？'))
+  assert.ok(textOf(confirmBox).includes('C:\\work\\s4'))
+  let checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
+  assert.ok(checkbox)
+  assert.equal(checkbox.props.checked, false)
+  assert.equal(checkbox.props.disabled, false)
   confirm = confirmButtons(panelTree)
   assert.equal(textOf(confirm[0]), '移到回收站')
   pending = confirm[0].props.onClick()
-  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's4' })
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's4', deleteWorkspaceFiles: false })
   respond({ ok: true, value: { sessionId: 's4', deleted: true } })
   await pending
   panelTree = renderPanel()
   assert.equal(cardWith(panelTree, '待删除的对话'), undefined)
   assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已删除「待删除的对话」'))
+  assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
+
+  sideButtons(panelTree, '连带文件的对话')[1].props.onClick()
+  panelTree = renderPanel()
+  confirmBox = firstByClass(panelTree, 'ct-confirm')
+  checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
+  assert.ok(checkbox)
+  assert.equal(checkbox.props.checked, false)
+  checkbox.props.onChange({ target: { checked: true } })
+  panelTree = renderPanel()
+  confirmBox = firstByClass(panelTree, 'ct-confirm')
+  assert.ok(textOf(confirmBox).includes('C:\\work\\files'))
+  assert.ok(textOf(confirmBox).includes('工作目录中的全部文件与文件夹'))
+  confirm = confirmButtons(panelTree)
+  assert.equal(textOf(confirm[0]), '连带删除文件')
+  pending = confirm[0].props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's5', deleteWorkspaceFiles: true })
+  respond({
+    ok: false,
+    error: {
+      code: 'conversation-tidy/workspace-shared',
+      message: '还有 1 个其他对话使用这个工作目录。连带删除会把其中的全部文件与文件夹一并移入回收站，是否继续？',
+    },
+  })
+  await pending
+  panelTree = renderPanel()
+  confirmBox = firstByClass(panelTree, 'ct-confirm')
+  assert.ok(confirmBox.props.className.split(/\s+/).includes('ct-confirm-warn'))
+  assert.ok(textOf(confirmBox).includes('工作目录被共用，仍要连带删除？'))
+  assert.ok(textOf(confirmBox).includes('还有 1 个其他对话'))
+  confirm = confirmButtons(panelTree)
+  assert.equal(textOf(confirm[0]), '仍然连带删除')
+
+  checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
+  checkbox.props.onChange({ target: { checked: false } })
+  panelTree = renderPanel()
+  confirmBox = firstByClass(panelTree, 'ct-confirm')
+  assert.ok(textOf(confirmBox).includes('删除这个对话？'))
+  assert.equal(textOf(confirmButtons(panelTree)[0]), '移到回收站')
+  checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
+  checkbox.props.onChange({ target: { checked: true } })
+  panelTree = renderPanel()
+  confirm = confirmButtons(panelTree)
+  assert.equal(textOf(confirm[0]), '连带删除文件')
+  pending = confirm[0].props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's5', deleteWorkspaceFiles: true })
+  respond({
+    ok: true,
+    value: {
+      sessionId: 's5', deleted: true, trashPath: 'C:\\trash\\s5',
+      workspaceDeleted: true, workspacePath: 'C:\\work\\files', workspaceTrashPath: 'C:\\trash\\s5-workspace',
+    },
+  })
+  await pending
+  panelTree = renderPanel()
+  assert.equal(cardWith(panelTree, '连带文件的对话'), undefined)
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('会话记录与工作目录中的文件、文件夹'))
   assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
 
   const showArchived = nodesByClass(panelTree, 'ct-toggle').find(button => textOf(button) === '显示已归档')

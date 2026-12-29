@@ -26,6 +26,7 @@ export const inject = [
   'llm',
   'sessionController',
   'sessionPersistence',
+  'sessionProjections',
   'sessionQuery',
   'sessionTitle',
   'sessions',
@@ -118,7 +119,10 @@ export function apply(ctx, config = {}) {
             value = await operations.unarchiveSession(body.sessionId, request.signal)
             break
           case 'deleteSession':
-            value = await operations.deleteSession(body.sessionId, request.signal)
+            value = await operations.deleteSession(body.sessionId, {
+              deleteWorkspaceFiles: body.deleteWorkspaceFiles === true,
+              confirmSharedWorkspace: body.confirmSharedWorkspace === true,
+            }, request.signal)
             break
           case 'split':
             value = await operations.split(body, request.signal)
