@@ -10,7 +10,7 @@
 
 - 在 DSH 的插件管理器中安装本仓库：`github:lyan548926/dsh-conversation-tidy`，或使用仓库地址。
 - 安装后刷新 DSH 窗口；侧边栏会出现 **对话整理**，也可以输入 `/tidy`。
-- 兼容 DSH `0.3.0-rc.5`；`engines.dsh` 限制为 `>=0.3.0-rc.5 <0.4.0`。
+- 兼容 DSH `0.3.0-rc.4` 与 `0.3.0-rc.5`；`engines.dsh` 限制为 `>=0.3.0-rc.4 <0.4.0`。
 - 安装会取代基础包原来的 first-prompt 标题提供者；卸载 bundle 可恢复。只禁用插件条目不会恢复，详见 [docs/DETAIL.md](docs/DETAIL.md)。
 
 ## 入口
