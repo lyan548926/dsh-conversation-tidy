@@ -102,6 +102,9 @@ export function apply(ctx, config = {}) {
           case 'detail':
             value = await operations.detail(body.sessionId, request.signal)
             break
+          case 'splitRecommendations':
+            value = await operations.splitRecommendations(body, request.signal)
+            break
           case 'rename':
             value = await operations.rename(body.sessionId, body.title)
             break
@@ -119,10 +122,7 @@ export function apply(ctx, config = {}) {
             value = await operations.unarchiveSession(body.sessionId, request.signal)
             break
           case 'deleteSession':
-            value = await operations.deleteSession(body.sessionId, {
-              deleteWorkspaceFiles: body.deleteWorkspaceFiles === true,
-              confirmSharedWorkspace: body.confirmSharedWorkspace === true,
-            }, request.signal)
+            value = await operations.deleteSession(body.sessionId, request.signal)
             break
           case 'split':
             value = await operations.split(body, request.signal)

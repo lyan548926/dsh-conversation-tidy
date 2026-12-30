@@ -334,6 +334,7 @@ const initialItems = [
   { sessionId: 's3', title: '打开中的对话', titleSource: 'user', flags: [], updatedAt: now - 2000, workspace: 'AI space', archived: false, running: false, agentAvailable: true },
   { sessionId: 's4', title: '待删除的对话', titleSource: 'user', flags: [], updatedAt: now - 3000, workspace: 'AI space', archived: false, running: false, agentAvailable: false, cwd: 'C:\\work\\s4' },
   { sessionId: 's5', title: '连带文件的对话', titleSource: 'user', flags: [], updatedAt: now - 4000, workspace: 'AI space', archived: false, running: false, agentAvailable: false, cwd: 'C:\\work\\files' },
+  { sessionId: 's6', title: '可拆分的对话', titleSource: 'user', flags: [], updatedAt: now - 5000, workspace: 'AI space', archived: false, running: false, agentAvailable: false, cwd: 'C:\\work\\split' },
 ]
 
 try {
@@ -350,8 +351,35 @@ try {
   assert.deepEqual(JSON.parse(panelFetchCalls[0].init.body), { op: 'list', includeArchived: false })
   respond({ ok: true, value: { items: initialItems, total: initialItems.length, providerActive: true } })
   await settle()
+  assert.equal(pendingFetches.length, 1, 'the list load starts one batched recommendation request')
+  assert.deepEqual(
+    JSON.parse(panelFetchCalls.at(-1).init.body),
+    { op: 'splitRecommendations', sessionIds: ['s1', 's2', 's3', 's4', 's5', 's6'] },
+  )
+  respond({
+    ok: true,
+    value: {
+      items: [{
+        sessionId: 's6',
+        candidateCount: 2,
+        recommended: { atSeq: 5, titleA: '量子计算科普', titleB: '本地网络代理' },
+      }],
+    },
+  })
+  await settle()
   panelTree = renderPanel()
-  assert.equal(nodesByClass(panelTree, 'ct-card').length, 5)
+  assert.equal(nodesByClass(panelTree, 'ct-card').length, 6)
+
+  const recommendedRow = firstByClass(cardWith(panelTree, '可拆分的对话'), 'ct-recommend')
+  assert.ok(recommendedRow, 'the recommended split is shown on the matching card')
+  assert.ok(textOf(recommendedRow).includes('建议拆分'))
+  assert.ok(textOf(recommendedRow).includes('量子计算科普'))
+  assert.ok(textOf(recommendedRow).includes('本地网络代理'))
+  assert.equal(
+    nodesByClass(cardWith(panelTree, '普通对话'), 'ct-recommend').length,
+    0,
+    'cards without a recommendation do not show the badge',
+  )
 
   let buttons = sideButtons(panelTree, '正在运行的对话')
   assert.equal(buttons.length, 2)
@@ -400,82 +428,42 @@ try {
   assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('还打开着'))
   assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
 
-  sideButtons(panelTree, '待删除的对话')[1].props.onClick()
+  const beforeDeleteRequest = panelFetchCalls.length
+  pending = sideButtons(panelTree, '待删除的对话')[1].props.onClick()
   panelTree = renderPanel()
-  assert.equal(panelFetchCalls.length, beforeLiveBlocked, 'opening the delete confirmation sends no request')
-  let confirmBox = firstByClass(panelTree, 'ct-confirm')
-  assert.ok(textOf(confirmBox).includes('删除这个对话？'))
-  assert.ok(textOf(confirmBox).includes('C:\\work\\s4'))
-  let checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
-  assert.ok(checkbox)
-  assert.equal(checkbox.props.checked, false)
-  assert.equal(checkbox.props.disabled, false)
-  confirm = confirmButtons(panelTree)
-  assert.equal(textOf(confirm[0]), '移到回收站')
-  pending = confirm[0].props.onClick()
-  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's4', deleteWorkspaceFiles: false })
-  respond({ ok: true, value: { sessionId: 's4', deleted: true } })
-  await pending
-  panelTree = renderPanel()
-  assert.equal(cardWith(panelTree, '待删除的对话'), undefined)
-  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已删除「待删除的对话」'))
+  assert.equal(panelFetchCalls.length, beforeDeleteRequest + 1, 'delete is sent immediately without a confirmation dialog')
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's4' })
   assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
-
-  sideButtons(panelTree, '连带文件的对话')[1].props.onClick()
-  panelTree = renderPanel()
-  confirmBox = firstByClass(panelTree, 'ct-confirm')
-  checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
-  assert.ok(checkbox)
-  assert.equal(checkbox.props.checked, false)
-  checkbox.props.onChange({ target: { checked: true } })
-  panelTree = renderPanel()
-  confirmBox = firstByClass(panelTree, 'ct-confirm')
-  assert.ok(textOf(confirmBox).includes('C:\\work\\files'))
-  assert.ok(textOf(confirmBox).includes('工作目录中的全部文件与文件夹'))
-  confirm = confirmButtons(panelTree)
-  assert.equal(textOf(confirm[0]), '连带删除文件')
-  pending = confirm[0].props.onClick()
-  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's5', deleteWorkspaceFiles: true })
+  assert.equal(sideButtons(panelTree, '待删除的对话')[1].props.disabled, true)
   respond({
-    ok: false,
-    error: {
-      code: 'conversation-tidy/workspace-shared',
-      message: '还有 1 个其他对话使用这个工作目录。连带删除会把其中的全部文件与文件夹一并移入回收站，是否继续？',
+    ok: true,
+    value: {
+      sessionId: 's4', deleted: true, deletedSessionIds: ['s4'],
+      workspacePath: 'C:\\work\\s4', workspaceDeleted: false, workspaceRetainedReason: 'shared',
     },
   })
   await pending
   panelTree = renderPanel()
-  confirmBox = firstByClass(panelTree, 'ct-confirm')
-  assert.ok(confirmBox.props.className.split(/\s+/).includes('ct-confirm-warn'))
-  assert.ok(textOf(confirmBox).includes('工作目录被共用，仍要连带删除？'))
-  assert.ok(textOf(confirmBox).includes('还有 1 个其他对话'))
-  confirm = confirmButtons(panelTree)
-  assert.equal(textOf(confirm[0]), '仍然连带删除')
+  assert.equal(cardWith(panelTree, '待删除的对话'), undefined)
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已永久删除对话「待删除的对话」'))
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('工作目录与其他对话或工作区共用，已保留'))
+  assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
 
-  checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
-  checkbox.props.onChange({ target: { checked: false } })
+  pending = sideButtons(panelTree, '连带文件的对话')[1].props.onClick()
   panelTree = renderPanel()
-  confirmBox = firstByClass(panelTree, 'ct-confirm')
-  assert.ok(textOf(confirmBox).includes('删除这个对话？'))
-  assert.equal(textOf(confirmButtons(panelTree)[0]), '移到回收站')
-  checkbox = allNodes(confirmBox).find(node => node.type === 'input' && node.props.type === 'checkbox')
-  checkbox.props.onChange({ target: { checked: true } })
-  panelTree = renderPanel()
-  confirm = confirmButtons(panelTree)
-  assert.equal(textOf(confirm[0]), '连带删除文件')
-  pending = confirm[0].props.onClick()
-  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's5', deleteWorkspaceFiles: true })
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'deleteSession', sessionId: 's5' })
+  assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
   respond({
     ok: true,
     value: {
-      sessionId: 's5', deleted: true, trashPath: 'C:\\trash\\s5',
-      workspaceDeleted: true, workspacePath: 'C:\\work\\files', workspaceTrashPath: 'C:\\trash\\s5-workspace',
+      sessionId: 's5', deleted: true, deletedSessionIds: ['s5'],
+      workspacePath: 'C:\\work\\files', workspaceDeleted: true,
     },
   })
   await pending
   panelTree = renderPanel()
   assert.equal(cardWith(panelTree, '连带文件的对话'), undefined)
-  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('会话记录与工作目录中的文件、文件夹'))
+  assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已永久删除「连带文件的对话」的对话及工作目录中的全部文件'))
   assert.equal(nodesByClass(panelTree, 'ct-confirm').length, 0)
 
   const showArchived = nodesByClass(panelTree, 'ct-toggle').find(button => textOf(button) === '显示已归档')
@@ -491,9 +479,26 @@ try {
         { ...initialItems[0], archived: true },
         { ...initialItems[1], archived: true, running: false },
         initialItems[2],
+        initialItems[5],
       ],
-      total: 3,
+      total: 4,
       providerActive: true,
+    },
+  })
+  await settle()
+  assert.equal(pendingFetches.length, 1, 'the reload also requests recommendations for the visible conversations')
+  assert.deepEqual(
+    JSON.parse(panelFetchCalls.at(-1).init.body),
+    { op: 'splitRecommendations', sessionIds: ['s1', 's2', 's3', 's6'] },
+  )
+  respond({
+    ok: true,
+    value: {
+      items: [{
+        sessionId: 's6',
+        candidateCount: 2,
+        recommended: { atSeq: 5, titleA: '量子计算科普', titleB: '本地网络代理' },
+      }],
     },
   })
   await settle()
@@ -508,7 +513,42 @@ try {
   panelTree = renderPanel()
   assert.equal(textOf(sideButtons(panelTree, '普通对话')[0]), '归档')
   assert.ok(textOf(firstByClass(panelTree, 'ct-notice')).includes('已取消归档「普通对话」'))
-  console.log('ok - panel quick archive/delete buttons guard, confirm and update the list')
+
+  const splitCard = cardWith(panelTree, '可拆分的对话')
+  assert.ok(splitCard)
+  const recommendButton = nodesByClass(splitCard, 'ct-actions')[0].children
+    .find(child => child && child.type === 'button' && textOf(child) === '推荐拆分')
+  assert.ok(recommendButton, 'a recommended-split primary action is shown on the card')
+  assert.ok(recommendButton.props.title.includes('量子计算科普'))
+  assert.ok(recommendButton.props.title.includes('本地网络代理'))
+  pending = recommendButton.props.onClick()
+  assert.deepEqual(JSON.parse(panelFetchCalls.at(-1).init.body), { op: 'detail', sessionId: 's6' })
+  respond({
+    ok: true,
+    value: {
+      session: { sessionId: 's6', title: '可拆分的对话', archived: false, running: false },
+      segments: [
+        { index: 0, atSeq: 3, promptIndex: 1, promptText: '量子计算科普', replyText: '', toolCallCount: 0, suggestedTitle: '量子计算科普' },
+        { index: 1, atSeq: 5, promptIndex: 2, promptText: '本地网络代理', replyText: '', toolCallCount: 0, suggestedTitle: '本地网络代理' },
+      ],
+      candidates: [
+        { index: 0, atSeq: 3, titleA: '旧话题', titleB: '新话题', reason: 'topic' },
+        { index: 1, atSeq: 5, titleA: '量子计算科普', titleB: '本地网络代理', reason: 'explicit' },
+      ],
+      recommended: { index: 0, atSeq: 3, titleA: '旧话题', titleB: '新话题', reason: 'topic' },
+      splitDefaults: [{ titleA: '', titleB: '' }, { titleA: '量子计算科普', titleB: '本地网络代理' }],
+    },
+  })
+  await pending
+  panelTree = renderPanel()
+  const titleInput = nodesByClass(panelTree, 'ct-input').find(input => input.props['aria-label'] === '前半部分标题')
+  const laterTitleInput = nodesByClass(panelTree, 'ct-input').find(input => input.props['aria-label'] === '后半部分标题')
+  assert.ok(titleInput && laterTitleInput)
+  assert.equal(titleInput.props.value, '量子计算科普', 'the recommended boundary from the list is selected')
+  assert.equal(laterTitleInput.props.value, '本地网络代理')
+  assert.ok(textOf(panelTree).includes('seq 5'))
+  console.log('ok - panel quick archive/delete buttons guard, delete permanently without confirmation and update the list')
+  console.log('ok - panel cards show split recommendations and open the split view at the suggested boundary')
 } finally {
   globalThis.fetch = realFetch
   globalThis.setTimeout = realSetTimeout

@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     const NS = 'conversation-tidy'
     const PANEL_ID = 'conversation-tidy'
     const ROUTE = '/api/conversation-tidy'
+    const RECOMMENDATION_BATCH = 8
 
     const CSS = `
 .ct-root { box-sizing: border-box; height: 100%; min-height: 0; overflow: auto; padding: calc(24px + var(--dsh-frame-top-clearance, 0px)) 0 40px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
@@ -73,6 +74,9 @@ window.__ModuleLoader__.load({
 .ct-chip-bad { color: var(--dsw-alias-state-error-primary, #dc2626); border-color: var(--dsw-alias-state-error-primary, #dc2626); }
 .ct-chip-info { color: var(--dsw-alias-state-business-primary, #4f6ef7); border-color: var(--dsw-alias-state-business-primary, #4f6ef7); }
 .ct-chip-muted { border-style: dashed; }
+.ct-recommend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 8px; padding: 7px 10px; border: 1px solid var(--dsw-alias-state-business-primary, #4f6ef7); border-radius: 8px; font-size: 12px; line-height: 1.5; }
+.ct-recommend-label { flex: none; font-weight: 600; color: var(--dsw-alias-state-business-primary, #4f6ef7); }
+.ct-recommend-path { min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary, #6b7280); }
 .ct-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .ct-form { margin-top: 8px; }
 .ct-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -241,28 +245,23 @@ window.__ModuleLoader__.load({
       delete: '删除',
       archiveHint: '归档对话（从列表隐藏，可恢复）',
       unarchiveHint: '取消归档，恢复到普通列表',
-      deleteHint: '删除对话记录（可选是否连带删除工作目录文件）',
+      deleteHint: '永久删除这个对话，并删除不与其他人共用的整个工作目录（不进入回收站，无法恢复）',
       archiveActionLabel: '归档对话：{title}',
       unarchiveActionLabel: '取消归档对话：{title}',
       deleteActionLabel: '删除对话：{title}',
       archivedNotice: '已归档「{title}」。勾选“显示已归档”可以恢复。',
       unarchivedNotice: '已取消归档「{title}」。',
-      deletedNotice: '已删除「{title}」。会话文件已移到本地回收站（conversation-tidy-trash），恢复方法见 README。',
-      deletedFilesNotice: '已删除「{title}」。会话记录与工作目录中的文件、文件夹已移到本地回收站（conversation-tidy-trash），恢复方法见 README。',
+      deletedNotice: '已永久删除「{title}」的对话目录及其文件。',
+      deletedFilesNotice: '已永久删除「{title}」的对话及工作目录中的全部文件。',
+      deletedSharedNotice: '已永久删除对话「{title}」。工作目录与其他对话或工作区共用，已保留。',
+      deletedKeptNotice: '已永久删除对话「{title}」。其工作目录未自动删除，已保留在原处。',
+      deletedWorkspaceFailedNotice: '已永久删除对话「{title}」，但工作目录未能删除：{message}',
+      recommendedSplitBadge: '建议拆分',
+      recommendedSplit: '推荐拆分',
+      recommendedSplitHint: '检测到话题切换，建议拆成：「{titleA}」→「{titleB}」',
       confirmArchiveTitle: '归档有活动中的对话？',
       confirmArchiveBody: '「{title}」还有进行中的活动。归档会先停止它当前的活动，再把它隐藏。',
       confirmArchiveAction: '停止并归档',
-      confirmDeleteTitle: '删除这个对话？',
-      confirmDeleteBody: '「{title}」的会话记录会被移到 DSH 目录下的本地回收站 conversation-tidy-trash，之后不再出现在对话列表里。共享附件不会被删除；需要时可按 README 的说明手动恢复。',
-      confirmDeleteAction: '移到回收站',
-      confirmDeleteFilesBody: '「{title}」的会话记录，以及该对话工作目录中的全部文件与文件夹，都会被移到 DSH 目录下的本地回收站 conversation-tidy-trash。此操作不会永久删除文件；恢复需要手动把文件夹移回原处。',
-      confirmDeleteFilesAction: '连带删除文件',
-      confirmSharedDeleteTitle: '工作目录被共用，仍要连带删除？',
-      confirmSharedDeleteAction: '仍然连带删除',
-      deleteFilesOption: '同时删除该对话工作目录中的全部文件与文件夹',
-      deleteFilesOptionHint: '只移动该工作目录本身；共享附件不会删除。若目录被其他对话或工作区共用，会再确认一次。',
-      deleteFilesPath: '工作目录：{path}',
-      deleteFilesNoDir: '这个对话没有记录工作目录，只能删除会话记录。',
       confirmCancel: '取消',
       deleteRunningBlocked: '这个对话正在运行。请等当前回合结束后再删除。',
       deleteLiveBlocked: '这个对话还打开着。请先切换到其他对话，等它释放后再删除。',
@@ -378,28 +377,23 @@ window.__ModuleLoader__.load({
       delete: 'Delete',
       archiveHint: 'Archive conversation (hide it from the list; reversible)',
       unarchiveHint: 'Unarchive conversation and restore it to the normal list',
-      deleteHint: 'Delete conversation records (optionally delete its working directory too)',
+      deleteHint: 'Permanently delete this conversation and its entire non-shared working directory (no recycle bin, irreversible)',
       archiveActionLabel: 'Archive conversation: {title}',
       unarchiveActionLabel: 'Unarchive conversation: {title}',
       deleteActionLabel: 'Delete conversation: {title}',
       archivedNotice: 'Archived "{title}". Turn on "Show archived" to restore it.',
       unarchivedNotice: 'Unarchived "{title}".',
-      deletedNotice: 'Deleted "{title}". Its session files were moved to the local recycle bin (conversation-tidy-trash); see the README for details.',
-      deletedFilesNotice: 'Deleted "{title}". Its session records, and the files and folders in its working directory, were moved to the local recycle bin (conversation-tidy-trash); see the README for details.',
+      deletedNotice: 'Permanently deleted the conversation directory and its files for "{title}".',
+      deletedFilesNotice: 'Permanently deleted "{title}" and all files in its working directory.',
+      deletedSharedNotice: 'Permanently deleted the conversation "{title}". Its working directory is shared with another conversation or workspace and was kept.',
+      deletedKeptNotice: 'Permanently deleted the conversation "{title}". Its working directory was not removed automatically and was kept in place.',
+      deletedWorkspaceFailedNotice: 'Permanently deleted the conversation "{title}", but its working directory could not be fully removed: {message}',
+      recommendedSplitBadge: 'Suggested split',
+      recommendedSplit: 'Split as suggested',
+      recommendedSplitHint: 'Topic change detected. Suggested split: "{titleA}" → "{titleB}"',
       confirmArchiveTitle: 'Archive a conversation with active work?',
       confirmArchiveBody: '"{title}" still has active work. Archiving will stop that activity first, then hide the conversation.',
       confirmArchiveAction: 'Stop and archive',
-      confirmDeleteTitle: 'Delete this conversation?',
-      confirmDeleteBody: 'The session files for "{title}" will be moved to conversation-tidy-trash under the DSH directory and will no longer appear in the conversation list. Shared attachments are not deleted; see the README for manual recovery.',
-      confirmDeleteAction: 'Move to recycle bin',
-      confirmDeleteFilesBody: 'The session records for "{title}", plus all files and folders in its working directory, will be moved to conversation-tidy-trash under the DSH directory. This does not permanently erase them; restoring requires moving the folders back manually.',
-      confirmDeleteFilesAction: 'Delete files too',
-      confirmSharedDeleteTitle: 'The working directory is shared. Delete it anyway?',
-      confirmSharedDeleteAction: 'Delete files anyway',
-      deleteFilesOption: 'Also delete all files and folders in this conversation\'s working directory',
-      deleteFilesOptionHint: 'Only the working directory itself is moved; shared attachments are not deleted. If other conversations or workspaces share the directory, you will be asked once more.',
-      deleteFilesPath: 'Working directory: {path}',
-      deleteFilesNoDir: 'This conversation has no recorded working directory, so only its session records can be deleted.',
       confirmCancel: 'Cancel',
       deleteRunningBlocked: 'This conversation is running. Wait for the current turn to finish before deleting it.',
       deleteLiveBlocked: 'This conversation is still open. Switch to another conversation so it is released, then delete it.',
@@ -649,60 +643,24 @@ window.__ModuleLoader__.load({
 
       function renderConfirm(p) {
         const confirm = p.confirm
-        if (!confirm) return null
+        if (!confirm || confirm.kind !== 'archive') return null
         const item = confirm.item
         const title = (item && item.title) || tf('untitled')
-        const isArchive = confirm.kind === 'archive'
-        const wantsFiles = !isArchive && confirm.deleteWorkspaceFiles === true
-        const sharedWarning = wantsFiles && confirm.sharedWarning === true
-        const workingDirectory = !isArchive && typeof item?.cwd === 'string' && item.cwd.trim().length > 0 ? item.cwd : ''
-        const message = confirm.message || (isArchive
-          ? tf('confirmArchiveBody', { title })
-          : wantsFiles
-            ? tf('confirmDeleteFilesBody', { title })
-            : tf('confirmDeleteBody', { title }))
-        const heading = tf(isArchive
-          ? 'confirmArchiveTitle'
-          : sharedWarning ? 'confirmSharedDeleteTitle' : 'confirmDeleteTitle')
-        const actionLabel = tf(isArchive
-          ? 'confirmArchiveAction'
-          : sharedWarning ? 'confirmSharedDeleteAction'
-            : wantsFiles ? 'confirmDeleteFilesAction' : 'confirmDeleteAction')
+        const message = confirm.message || tf('confirmArchiveBody', { title })
+        const heading = tf('confirmArchiveTitle')
         return h('div', {
-          className: 'ct-confirm' + (isArchive ? ' ct-confirm-archive' : sharedWarning ? ' ct-confirm-warn' : ''),
+          className: 'ct-confirm ct-confirm-archive',
           role: 'group',
           'aria-label': heading,
         },
           h('div', { className: 'ct-confirm-title' }, heading),
           h('div', { className: 'ct-confirm-text' }, message),
-          isArchive
-            ? null
-            : h('label', { className: 'ct-confirm-option' + (workingDirectory === '' ? ' ct-confirm-option-disabled' : '') },
-                h('input', {
-                  type: 'checkbox',
-                  checked: workingDirectory !== '' && wantsFiles,
-                  disabled: workingDirectory === '',
-                  onChange: event => p.setConfirm({
-                    ...confirm,
-                    deleteWorkspaceFiles: event.target.checked === true,
-                    sharedWarning: false,
-                    message: '',
-                  }),
-                }),
-                h('span', null, tf('deleteFilesOption'))
-              ),
-          isArchive
-            ? null
-            : h('div', { className: 'ct-confirm-path' }, workingDirectory !== '' ? tf('deleteFilesPath', { path: workingDirectory }) : tf('deleteFilesNoDir')),
-          isArchive
-            ? null
-            : h('div', { className: 'ct-confirm-hint' }, tf('deleteFilesOptionHint')),
           h('div', { className: 'ct-confirm-actions' },
             h('button', {
               type: 'button',
-              className: 'ct-btn' + (isArchive ? ' ct-btn-primary' : ' ct-btn-danger'),
-              onClick: isArchive ? p.acceptArchive : p.acceptDelete,
-            }, actionLabel),
+              className: 'ct-btn ct-btn-primary',
+              onClick: p.acceptArchive,
+            }, tf('confirmArchiveAction')),
             h('button', { type: 'button', className: 'ct-btn', onClick: () => p.setConfirm(null) }, tf('confirmCancel'))
           )
         )
@@ -802,6 +760,8 @@ window.__ModuleLoader__.load({
         const batchRunning = p.batch !== null && p.batch.running === true
         const busy = p.busyId !== '' || batchRunning
         const running = item.running === true
+        const hint = p.splitHints ? p.splitHints[item.sessionId] : undefined
+        const recommendedTitle = hint ? tf('recommendedSplitHint', { titleA: hint.titleA, titleB: hint.titleB }) : ''
         return h('div', { key: item.sessionId, className: 'ct-card' },
           h('div', { className: 'ct-card-head' },
             h('div', { className: 'ct-card-main' },
@@ -857,7 +817,14 @@ window.__ModuleLoader__.load({
             running ? h('span', { className: 'ct-chip ct-chip-warn' }, tf('badgeRunning')) : null,
             item.isFork ? h('span', { className: 'ct-chip ct-chip-muted' }, tf('badgeFork')) : null
           ),
+          hint
+            ? h('div', { className: 'ct-recommend' },
+                h('span', { className: 'ct-recommend-label' }, tf('recommendedSplitBadge')),
+                h('span', { className: 'ct-recommend-path' }, recommendedTitle)
+              )
+            : null,
           h('div', { className: 'ct-actions' },
+            hint ? h('button', { type: 'button', className: 'ct-btn ct-btn-primary', disabled: busy, title: recommendedTitle, onClick: () => p.openSplit(item, hint) }, tf('recommendedSplit')) : null,
             h('button', { type: 'button', className: 'ct-btn', disabled: busy, onClick: () => p.startEdit(item) }, tf('rename')),
             h('button', { type: 'button', className: 'ct-btn', disabled: busy || running, onClick: () => p.refreshOne(item) }, thisBusy ? tf('working') : tf('generateTitle')),
             h('button', { type: 'button', className: 'ct-btn', disabled: busy, onClick: () => p.openSplit(item) }, tf('split')),
@@ -1043,6 +1010,7 @@ window.__ModuleLoader__.load({
 
       function Panel() {
         const [items, setItems] = React.useState([])
+        const [splitHints, setSplitHints] = React.useState({})
         const [total, setTotal] = React.useState(0)
         const [truncated, setTruncated] = React.useState(false)
         const [loading, setLoading] = React.useState(true)
@@ -1071,10 +1039,39 @@ window.__ModuleLoader__.load({
           callApi('list', { includeArchived }, controller.signal)
             .then((data) => {
               if (controller.signal.aborted || !mountedRef.current) return
-              setItems(Array.isArray(data && data.items) ? data.items : [])
+              const loadedItems = Array.isArray(data && data.items) ? data.items : []
+              setItems(loadedItems)
               setTotal(typeof (data && data.total) === 'number' ? data.total : 0)
               setTruncated(Boolean(data && data.truncated))
               setProviderActive(!(data && data.providerActive === false))
+              setSplitHints({})
+              const ids = loadedItems
+                .map(item => item && item.sessionId)
+                .filter(id => typeof id === 'string' && id.length > 0)
+              const loadRecommendations = async () => {
+                for (let offset = 0; offset < ids.length; offset += RECOMMENDATION_BATCH) {
+                  if (controller.signal.aborted || !mountedRef.current) return
+                  try {
+                    const result = await callApi('splitRecommendations', {
+                      sessionIds: ids.slice(offset, offset + RECOMMENDATION_BATCH),
+                    }, controller.signal)
+                    if (controller.signal.aborted || !mountedRef.current) return
+                    const incoming = {}
+                    for (const entry of (result && result.items) || []) {
+                      if (entry && typeof entry.sessionId === 'string' && entry.recommended) {
+                        incoming[entry.sessionId] = entry.recommended
+                      }
+                    }
+                    if (Object.keys(incoming).length > 0) {
+                      setSplitHints(prev => ({ ...prev, ...incoming }))
+                    }
+                  } catch {
+                    if (controller.signal.aborted || !mountedRef.current) return
+                    return
+                  }
+                }
+              }
+              loadRecommendations()
             })
             .catch((error) => {
               if (controller.signal.aborted || (error && error.name === 'AbortError') || !mountedRef.current) return
@@ -1245,7 +1242,24 @@ window.__ModuleLoader__.load({
           }
         }
 
-        const askDelete = (item) => {
+        const deleteSuccessNotice = (item, result) => {
+          const title = item.title || tf('untitled')
+          if (result && result.workspaceDeleted === true) {
+            return { tone: 'success', text: tf('deletedFilesNotice', { title }) }
+          }
+          if (result && result.workspaceRetainedReason === 'shared') {
+            return { tone: 'success', text: tf('deletedSharedNotice', { title }) }
+          }
+          if (result && result.workspaceRetainedReason === 'delete-failed') {
+            return { tone: 'warn', text: tf('deletedWorkspaceFailedNotice', { title, message: result.workspaceError || tf('requestFailed') }) }
+          }
+          if (result && (result.workspaceRetainedReason === 'unsafe' || result.workspaceRetainedReason === 'unverified')) {
+            return { tone: 'success', text: tf('deletedKeptNotice', { title }) }
+          }
+          return { tone: 'success', text: tf('deletedNotice', { title }) }
+        }
+
+        const askDelete = async (item) => {
           if (busyId !== '' || (batch !== null && batch.running)) return
           if (item.running === true) {
             setConfirm(null)
@@ -1258,46 +1272,24 @@ window.__ModuleLoader__.load({
             return
           }
           setEditing(null)
-          setNotice(null)
-          setConfirm({ kind: 'delete', item, deleteWorkspaceFiles: false, sharedWarning: false })
-        }
-
-        const acceptDelete = async () => {
-          if (confirm === null || confirm.kind !== 'delete') return
-          if (busyId !== '' || (batch !== null && batch.running)) return
-          const item = confirm.item
-          const id = item.sessionId
-          const deleteWorkspaceFiles = confirm.deleteWorkspaceFiles === true
-          const confirmSharedWorkspace = confirm.sharedWarning === true
           setConfirm(null)
-          setBusyId(id)
           setNotice(null)
+          const id = item.sessionId
+          setBusyId(id)
           try {
-            const payload = { sessionId: id, deleteWorkspaceFiles }
-            if (confirmSharedWorkspace) payload.confirmSharedWorkspace = true
-            const result = await callApi('deleteSession', payload)
+            const result = await callApi('deleteSession', { sessionId: id })
             if (!mountedRef.current) return
             setItems(prev => prev.filter(current => current.sessionId !== id))
             setTotal(prev => Math.max(0, prev - 1))
-            setConfirm(null)
+            setSplitHints(prev => {
+              if (!(id in prev)) return prev
+              const next = { ...prev }
+              delete next[id]
+              return next
+            })
             if (editing !== null && editing.sessionId === id) setEditing(null)
-            if (deleteWorkspaceFiles && result && result.workspaceDeleted === true) {
-              setNotice({ tone: 'success', text: tf('deletedFilesNotice', { title: item.title || tf('untitled') }) })
-            } else {
-              setNotice({ tone: 'success', text: tf('deletedNotice', { title: item.title || tf('untitled') }) })
-            }
+            setNotice(deleteSuccessNotice(item, result))
           } catch (error) {
-            if (!mountedRef.current) return
-            if (deleteWorkspaceFiles && error && error.code === 'conversation-tidy/workspace-shared') {
-              setConfirm({
-                kind: 'delete',
-                item,
-                deleteWorkspaceFiles: true,
-                sharedWarning: true,
-                message: (error && error.message) || '',
-              })
-              return
-            }
             fail(error)
           } finally {
             if (mountedRef.current) setBusyId('')
@@ -1353,7 +1345,7 @@ window.__ModuleLoader__.load({
           runBatch(batchFailures.map(failure => ({ sessionId: failure.sessionId, title: failure.title })))
         }
 
-        const openSplit = async (item) => {
+        const openSplit = async (item, hint) => {
           if (busyId !== '' || (batch !== null && batch.running)) return
           setConfirm(null)
           setNotice(null)
@@ -1379,7 +1371,9 @@ window.__ModuleLoader__.load({
             if (!mountedRef.current) return
             setView((current) => {
               if (current.mode !== 'split' || current.sessionId !== sessionId) return current
-              const recommended = detail.recommended
+              const recommended = hint && Number.isFinite(hint.atSeq)
+                ? (detail.candidates || []).find(candidate => candidate.atSeq === hint.atSeq) || detail.recommended
+                : detail.recommended
               return {
                 ...current,
                 loading: false,
@@ -1449,6 +1443,7 @@ window.__ModuleLoader__.load({
 
         const p = {
           items,
+          splitHints,
           filtered,
           total,
           truncated,
@@ -1483,7 +1478,6 @@ window.__ModuleLoader__.load({
           acceptArchive,
           unarchiveOne,
           askDelete,
-          acceptDelete,
           runBatch,
           retryFailures,
           stopBatch,

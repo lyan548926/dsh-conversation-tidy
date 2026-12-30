@@ -1,9 +1,9 @@
 {
   "name": "dsh-conversation-tidy",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "DSH plugin: tidy conversation titles, rename the current session from its header, quickly archive or delete conversations (optionally deleting the conversation's working directory), and split one conversation with unrelated topics into two conversations.",
+  "description": "DSH plugin: tidy conversation titles, rename the current session from its header, quickly archive or permanently delete conversations and their non-shared working directories, show split recommendations on conversation cards, and split one conversation with unrelated topics into two conversations.",
   "license": "MIT",
   "author": "lyan548926",
   "homepage": "https://github.com/lyan548926/dsh-conversation-tidy#readme",

@@ -15,7 +15,7 @@ const sourceEvents = [
   { seq: 6, type: 'assistant/message', time: 7, data: { role: 'assistant', content: [{ type: 'text', text: '可以这样配置' }] } },
 ]
 
-const calls = { rename: [], fork: [], create: [], prompt: [], archive: [], archiveOptions: [], unarchive: [], emitted: [], stat: [], appended: [] }
+const calls = { rename: [], fork: [], create: [], prompt: [], archive: [], archiveOptions: [], unarchive: [], emitted: [], stat: [], appended: [], deleted: [] }
 let nextId = 0
 const extraTitles = {}
 const liveAgents = new Set()
@@ -88,6 +88,13 @@ const ctx = {
       }))
     },
     async readSession(sessionId) {
+      if (sessionId === 'bad') throw new Error('unreadable session')
+      if (sessionId === 'single') {
+        return {
+          session: { id: sessionId, createdAt: 1000, cwd: 'C:\\work', isSeeded: false },
+          events: sourceEvents.slice(0, 3),
+        }
+      }
       return {
         session: { id: sessionId, createdAt: 1000, cwd: 'C:\\work', isSeeded: false },
         events: sourceEvents,
@@ -121,6 +128,18 @@ const ctx = {
       calls.unarchive.push(id)
       const index = archived.indexOf(id)
       if (index >= 0) archived.splice(index, 1)
+    },
+    async deleteSession(id) {
+      calls.deleted.push(id)
+      const snapshot = statResults.get(id)
+      const file = snapshot?.location?.path
+      if (typeof file !== 'string' || !existsSync(dirname(file))) {
+        const error = new Error('unknown session')
+        error.name = 'WorkspaceUnknownSessionError'
+        throw error
+      }
+      rmSync(dirname(file), { recursive: true, force: true })
+      return [id]
     },
   },
   sessionPersistence: {
@@ -164,6 +183,14 @@ assert.equal(detail.candidates.length, 1)
 assert.equal(detail.candidates[0].atSeq, 5)
 assert.equal(detail.recommended.atSeq, 5)
 console.log('ok - detail finds the explicit topic boundary')
+
+const recommendations = await ops.splitRecommendations({ sessionIds: ['s1', 'single', 's1', 'bad', '', 42] })
+assert.equal(recommendations.items.length, 1)
+assert.equal(recommendations.items[0].sessionId, 's1')
+assert.equal(recommendations.items[0].candidateCount, detail.candidates.length)
+assert.deepEqual(recommendations.items[0].recommended, detail.recommended)
+assert.deepEqual((await ops.splitRecommendations({ sessionIds: [] })).items, [])
+console.log('ok - splitRecommendations reuses detail analysis and skips unreadable or unhelpful sessions')
 
 const refreshed = await ops.refreshTitle('s1')
 assert.equal(refreshed.title, '量子计算科普 PPT')
@@ -330,7 +357,6 @@ ctx.sessionController.list = async () => {
         running: false,
         blank: false,
         agentAvailable: false,
-        cwd: 'C:\\work',
         projections: { values: { title: '待删除对话' } },
       },
     ],
@@ -355,17 +381,20 @@ try {
 
   const deleted = await ops.deleteSession('del1', new AbortController().signal)
   assert.equal(deleted.deleted, true)
+  assert.deepEqual(deleted.deletedSessionIds, ['del1'])
+  assert.equal(deleted.workspacePath, null)
+  assert.equal(deleted.workspaceDeleted, false)
+  assert.equal(deleted.workspaceRetainedReason, 'no-workspace')
   assert.equal(existsSync(delDir), false)
-  assert.ok(existsSync(join(deleted.trashPath, 'session.v4.jsonl.zstd')))
-  assert.equal(dirname(deleted.trashPath), join(tempHome, 'conversation-tidy-trash'))
-  assert.equal(basename(deleted.trashPath).endsWith('-del1'), true)
+  assert.equal(existsSync(join(tempHome, 'conversation-tidy-trash')), false)
+  assert.ok(calls.deleted.includes('del1'))
   assert.ok(calls.emitted.some(entry => entry.name === 'api-session/removed' && entry.value === 'del1'))
 
   await assert.rejects(
     () => ops.deleteSession('del1'),
     error => error.code === 'conversation-tidy/not-found',
   )
-  console.log('ok - deleteSession guards live conversations and moves cold files to the recycle bin')
+  console.log('ok - deleteSession guards live conversations and permanently removes cold session files without a recycle bin')
 } finally {
   rmSync(tempHome, { recursive: true, force: true })
 }
@@ -395,100 +424,169 @@ try {
     writeFileSync(join(dir, 'nested', 'deep.txt'), 'world')
     return dir
   }
+  const item = (sessionId, cwd, extra = {}) => ({
+    sessionId, updatedAt: 500, running: false, blank: false, agentAvailable: false,
+    cwd, projections: { values: { title: `对话 ${sessionId}` } }, ...extra,
+  })
   try {
-    const keep = makeSession('delkeep')
-    const keepWs = makeWorkspace('keep-project')
-    extras.push({
-      sessionId: 'delkeep', updatedAt: 500, running: false, blank: false, agentAvailable: false,
-      cwd: keepWs, projections: { values: { title: '保留工作目录' } },
-    })
-    const kept = await ops.deleteSession('delkeep', { deleteWorkspaceFiles: false })
-    assert.equal(kept.workspaceDeleted, false)
-    assert.equal(existsSync(keep.dir), false)
-    assert.ok(existsSync(join(keepWs, 'notes.txt')), 'the working directory is kept by default')
-    extras.length = 0
-
     const target = makeSession('delws')
     const targetWs = makeWorkspace('project')
-    extras.push({
-      sessionId: 'delws', updatedAt: 500, running: false, blank: false, agentAvailable: false,
-      cwd: 'C:\\fallback',
+    extras.push(item('delws', 'C:\\fallback', {
       projections: { values: { title: '连带文件删除', workingDirectory: targetWs } },
-    })
+    }))
     const listed = await ops.list({})
-    assert.equal(listed.items.find(item => item.sessionId === 'delws').cwd, targetWs)
-    const result = await ops.deleteSession('delws', { deleteWorkspaceFiles: true })
+    assert.equal(listed.items.find(entry => entry.sessionId === 'delws').cwd, targetWs)
+    const result = await ops.deleteSession('delws')
+    assert.equal(result.deleted, true)
+    assert.deepEqual(result.deletedSessionIds, ['delws'])
     assert.equal(result.workspaceDeleted, true)
+    assert.equal(result.workspaceRetainedReason, undefined)
     assert.equal(result.workspacePath, resolve(targetWs))
     assert.equal(existsSync(targetWs), false)
     assert.equal(existsSync(target.dir), false)
     assert.equal(existsSync(join(targetWs, 'notes.txt')), false)
-    assert.ok(existsSync(join(result.workspaceTrashPath, 'notes.txt')))
-    assert.ok(existsSync(join(result.workspaceTrashPath, 'nested', 'deep.txt')))
-    assert.equal(dirname(result.workspaceTrashPath), join(dataHome, 'conversation-tidy-trash'))
-    assert.ok(basename(result.workspaceTrashPath).endsWith('-delws-workspace'))
+    assert.equal(existsSync(join(dataHome, 'conversation-tidy-trash')), false)
     extras.length = 0
 
     const sharedA = makeSession('sharedA')
-    makeSession('sharedB')
+    const sharedB = makeSession('sharedB')
     const sharedWs = makeWorkspace('shared-project')
-    extras.push(
-      {
-        sessionId: 'sharedA', updatedAt: 400, running: false, blank: false, agentAvailable: false,
-        cwd: sharedWs, projections: { values: { title: '共享 A' } },
-      },
-      {
-        sessionId: 'sharedB', updatedAt: 300, running: false, blank: false, agentAvailable: false,
-        cwd: sharedWs, projections: { values: { title: '共享 B' } },
-      },
-    )
+    extras.push(item('sharedA', sharedWs), item('sharedB', sharedWs))
     workspaces.push({ id: 'w-shared', title: 'Shared Project', path: sharedWs, sessionIds: ['sharedA', 'sharedB'] })
     liveAgents.add('sharedB')
-    await assert.rejects(
-      () => ops.deleteSession('sharedA', { deleteWorkspaceFiles: true, confirmSharedWorkspace: true }),
-      error => error.code === 'conversation-tidy/workspace-in-use',
-    )
-    assert.ok(existsSync(sharedWs))
-    assert.ok(existsSync(sharedA.dir))
-    liveAgents.delete('sharedB')
-    await assert.rejects(
-      () => ops.deleteSession('sharedA', { deleteWorkspaceFiles: true }),
-      error => error.code === 'conversation-tidy/workspace-shared'
-        && error.message.includes('还有 1 个其他对话')
-        && error.message.includes('Shared Project'),
-    )
-    assert.ok(existsSync(sharedWs))
-    assert.ok(existsSync(sharedA.dir))
-    const sharedResult = await ops.deleteSession('sharedA', { deleteWorkspaceFiles: true, confirmSharedWorkspace: true })
-    assert.equal(sharedResult.workspaceDeleted, true)
-    assert.equal(existsSync(sharedWs), false)
+    const sharedResult = await ops.deleteSession('sharedA')
+    assert.equal(sharedResult.deleted, true)
+    assert.equal(sharedResult.workspaceDeleted, false)
+    assert.equal(sharedResult.workspaceRetainedReason, 'shared')
+    assert.equal(sharedResult.workspacePath, resolve(sharedWs))
+    assert.ok(existsSync(join(sharedWs, 'notes.txt')))
     assert.equal(existsSync(sharedA.dir), false)
-    assert.ok(existsSync(join(sharedResult.workspaceTrashPath, 'notes.txt')))
+    assert.ok(existsSync(sharedB.dir))
+    assert.ok(existsSync(sharedWs))
+    liveAgents.delete('sharedB')
     extras.length = 0
 
-    const safe = makeSession('delhome')
-    extras.push({
-      sessionId: 'delhome', running: false, blank: false, agentAvailable: false,
-      cwd: homedir(), projections: { values: { title: '危险目录' } },
-    })
-    await assert.rejects(
-      () => ops.deleteSession('delhome', { deleteWorkspaceFiles: true }),
-      error => error.code === 'conversation-tidy/unsafe-workspace',
-    )
-    assert.ok(existsSync(safe.dir))
+    const nestA = makeSession('nestA')
+    const nestB = makeSession('nestB')
+    const nestWs = makeWorkspace('nested-project')
+    extras.push(item('nestA', nestWs), item('nestB', join(nestWs, 'nested')))
+    const nestedResult = await ops.deleteSession('nestA')
+    assert.equal(nestedResult.workspaceDeleted, false)
+    assert.equal(nestedResult.workspaceRetainedReason, 'shared')
+    assert.ok(existsSync(join(nestWs, 'notes.txt')))
+    assert.equal(existsSync(nestA.dir), false)
+    assert.ok(existsSync(nestB.dir))
+    extras.length = 0
+
+    const registeredSession = makeSession('regsess')
+    const registeredWs = makeWorkspace('registered-project')
+    workspaces.push({ id: 'w-reg', title: 'Registered Project', path: registeredWs, sessionIds: [] })
+    extras.push(item('regsess', registeredWs))
+    const registeredResult = await ops.deleteSession('regsess')
+    assert.equal(registeredResult.workspaceDeleted, false)
+    assert.equal(registeredResult.workspaceRetainedReason, 'shared')
+    assert.ok(existsSync(join(registeredWs, 'notes.txt')))
+    assert.equal(existsSync(registeredSession.dir), false)
+    extras.length = 0
+
+    const unsafe = makeSession('delhome')
+    extras.push(item('delhome', homedir()))
+    const unsafeResult = await ops.deleteSession('delhome')
+    assert.equal(unsafeResult.deleted, true)
+    assert.equal(unsafeResult.workspaceDeleted, false)
+    assert.equal(unsafeResult.workspaceRetainedReason, 'unsafe')
+    assert.ok(existsSync(homedir()))
+    assert.equal(existsSync(unsafe.dir), false)
     extras.length = 0
 
     const missing = makeSession('delmissing')
-    extras.push({
-      sessionId: 'delmissing', running: false, blank: false, agentAvailable: false,
-      cwd: join(workspaceHome, 'does-not-exist'), projections: { values: { title: '缺失目录' } },
-    })
-    await assert.rejects(
-      () => ops.deleteSession('delmissing', { deleteWorkspaceFiles: true }),
-      error => error.code === 'conversation-tidy/workspace-missing',
-    )
-    assert.ok(existsSync(missing.dir))
-    console.log('ok - optional workspace deletion moves whole directories and guards shared, live, unsafe or missing paths')
+    extras.push(item('delmissing', join(workspaceHome, 'does-not-exist')))
+    const missingResult = await ops.deleteSession('delmissing')
+    assert.equal(missingResult.deleted, true)
+    assert.equal(missingResult.workspaceDeleted, false)
+    assert.equal(missingResult.workspaceRetainedReason, 'missing')
+    assert.equal(existsSync(missing.dir), false)
+    extras.length = 0
+
+    const errorSession = makeSession('delerr')
+    extras.push(item('delerr', undefined))
+    const realRegistryDelete = ctx.workspaceRegistry.deleteSession
+    ctx.workspaceRegistry.deleteSession = async () => {
+      const error = new Error('not supported')
+      error.name = 'WorkspaceSessionDeleteUnsupportedError'
+      throw error
+    }
+    try {
+      await assert.rejects(
+        () => ops.deleteSession('delerr'),
+        error => error.code === 'conversation-tidy/storage-unsupported',
+      )
+      assert.ok(existsSync(errorSession.dir))
+    } finally {
+      ctx.workspaceRegistry.deleteSession = realRegistryDelete
+      extras.length = 0
+    }
+
+    const treeRoot = makeSession('tree')
+    const treeChild = makeSession('tree-child')
+    extras.push(item('tree', undefined))
+    const emittedBeforeTree = calls.emitted.length
+    ctx.workspaceRegistry.deleteSession = async () => {
+      rmSync(treeRoot.dir, { recursive: true, force: true })
+      rmSync(treeChild.dir, { recursive: true, force: true })
+      return ['tree', 'tree-child']
+    }
+    try {
+      const treeResult = await ops.deleteSession('tree')
+      assert.deepEqual(treeResult.deletedSessionIds, ['tree', 'tree-child'])
+      const newlyEmitted = calls.emitted.slice(emittedBeforeTree)
+      assert.ok(newlyEmitted.some(entry => entry.value === 'tree'))
+      assert.ok(newlyEmitted.some(entry => entry.value === 'tree-child'))
+      assert.equal(existsSync(treeRoot.dir), false)
+      assert.equal(existsSync(treeChild.dir), false)
+    } finally {
+      ctx.workspaceRegistry.deleteSession = realRegistryDelete
+      extras.length = 0
+    }
+
+    const fallbackRoot = makeSession('fb-root')
+    const fallbackChild = makeSession('fb-child')
+    extras.push(item('fb-root', undefined))
+    const realListSessions = ctx.sessionQuery.listSessions
+    delete ctx.workspaceRegistry.deleteSession
+    ctx.sessionQuery.listSessions = async () => [
+      ...(await realListSessions()),
+      { header: { id: 'fb-root', createdAt: 1000, cwd: 'C:\\work', isSeeded: false }, live: false, persisted: true },
+      { header: { id: 'fb-child', createdAt: 1000, cwd: 'C:\\work', isSeeded: false, parentSession: 'fb-root' }, live: false, persisted: true },
+    ]
+    const reservations = []
+    ctx.sessionPersistence.reserveDeletion = async (id) => {
+      reservations.push(`reserve:${id}`)
+      return {
+        async delete() {
+          reservations.push(`delete:${id}`)
+          const snapshot = statResults.get(id)
+          rmSync(dirname(snapshot.location.path), { recursive: true, force: true })
+        },
+        async release() { reservations.push(`release:${id}`) },
+      }
+    }
+    try {
+      const fallbackResult = await ops.deleteSession('fb-root')
+      assert.deepEqual(fallbackResult.deletedSessionIds, ['fb-child', 'fb-root'])
+      assert.deepEqual(reservations, [
+        'reserve:fb-child', 'reserve:fb-root', 'delete:fb-child', 'delete:fb-root',
+      ])
+      assert.equal(existsSync(fallbackRoot.dir), false)
+      assert.equal(existsSync(fallbackChild.dir), false)
+    } finally {
+      ctx.workspaceRegistry.deleteSession = realRegistryDelete
+      ctx.sessionQuery.listSessions = realListSessions
+      delete ctx.sessionPersistence.reserveDeletion
+      extras.length = 0
+    }
+    console.log('ok - deleteSession permanently removes exclusive workspaces and preserves shared, nested-shared, registered, unsafe or missing paths')
+    console.log('ok - deletion maps registry errors, reports descendant ids, and reserves descendants on older hosts')
   } finally {
     liveAgents.delete('sharedB')
     workspaces.length = previousWorkspaceCount
